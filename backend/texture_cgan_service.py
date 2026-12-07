@@ -275,6 +275,12 @@ def get_texture_status() -> str:
     return "Fallback Mode (Place trained weights in models/6_Texture_cDCGAN_v1/)"
 
 
+def unload_model():
+    global _generator, _gate_clf
+    _generator = None
+    _gate_clf = None
+
+
 def _load_generator() -> Optional[TextureGenerator]:
     global _generator, TEXTURE_CLASSES, MATERIAL_CATALOG, _raw_cfg_cache
     if _generator is not None:

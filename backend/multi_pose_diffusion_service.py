@@ -172,8 +172,24 @@ class MultiPoseDiffusionService:
         self.checkpoint_sha256: str = ""
         self.is_loaded: bool = False
         self.load_error: Optional[str] = None
-        
-        self._initialize_model()
+        if not os.path.exists(self.checkpoint_path):
+            self.load_error = f"Checkpoint not found at: {self.checkpoint_path}"
+        else:
+            print(f"MultiPoseDiffusionService ready (Lazy-Load) on {self.device}: {self.checkpoint_path}")
+
+    def ensure_loaded(self):
+        """Thread-safe lazy loader for the multi-pose diffusion checkpoint."""
+        if self.is_loaded and self.model is not None:
+            return
+        with self.lock:
+            if not self.is_loaded or self.model is None:
+                self._initialize_model()
+
+    def unload_model(self):
+        """Unload diffusion UNet weights from RAM."""
+        with self.lock:
+            self.model = None
+            self.is_loaded = False
 
     def _initialize_model(self):
         """Loads and verifies the model checkpoint with strict SHA-256 and param checks."""
@@ -209,8 +225,10 @@ class MultiPoseDiffusionService:
             print(f"ERROR: MultiPoseDiffusionService failed to initialize: {e}")
 
     def get_status(self) -> Dict[str, Any]:
+        available = self.is_loaded or os.path.exists(self.checkpoint_path)
         return {
-            "status": "ready" if self.is_loaded else "error",
+            "status": "ready" if available else "error",
+            "loaded": self.is_loaded,
             "model_name": "ActionAndPoseConditionedUNet",
             "device": str(self.device),
             "cuda_available": torch.cuda.is_available(),
@@ -348,6 +366,8 @@ class MultiPoseDiffusionService:
         Executes reverse DDIM sampling from pure Gaussian noise (x_T ~ N(0, I)).
         Uses validated velocity prediction parameterization.
         """
+        if not self.is_loaded or self.model is None:
+            self._initialize_model()
         if not self.is_loaded or self.model is None:
             raise RuntimeError(f"Multi-pose diffusion model is not loaded: {self.load_error}")
             

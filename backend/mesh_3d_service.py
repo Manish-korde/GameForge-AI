@@ -1005,12 +1005,6 @@ def parse_prompt_to_part_assignments(prompt: str, template: str = "auto", transf
     lower = (prompt or "").lower()
     tokens = re.findall(r"[a-z]+", lower)
     transformer_spec = {}
-    if transformer_service is not None:
-        try:
-            transformer_spec = transformer_service.generate_concept_spec(prompt or "") or {}
-        except Exception:
-            transformer_spec = {}
-
     chosen_tpl = template if template in PROP_TEMPLATES else None
     if chosen_tpl is None:
         for tok in tokens:
@@ -1020,7 +1014,11 @@ def parse_prompt_to_part_assignments(prompt: str, template: str = "auto", transf
             if tok in TEMPLATE_SYNONYMS:
                 chosen_tpl = TEMPLATE_SYNONYMS[tok]
                 break
-        if chosen_tpl is None:
+        if chosen_tpl is None and transformer_service is not None:
+            try:
+                transformer_spec = transformer_service.generate_concept_spec(prompt or "") or {}
+            except Exception:
+                transformer_spec = {}
             t_str = str(transformer_spec).lower()
             for k in PROP_TEMPLATES:
                 if k in t_str:

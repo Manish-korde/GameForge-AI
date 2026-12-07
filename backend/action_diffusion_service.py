@@ -144,6 +144,10 @@ class ActionDiffusionService:
         self.is_loaded = True
         print(f"ActionDiffusion UNet loaded successfully with {self.total_params:,} parameters.")
 
+    def unload_model(self):
+        self.model = None
+        self.is_loaded = False
+
     def get_status(self):
         return {
             "status": "Ready" if self.is_loaded else "Standby (Lazy Load)",

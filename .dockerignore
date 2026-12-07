@@ -29,7 +29,9 @@ models/4_cDCGAN_k4_v1/
 models/dcgan_all_characters_50ep_results/
 models/dcgan_frontfacing_clean_50ep_results/
 models/DCGAN_20k_character/
-models/5_final_cDCGAN_v3/
+models/5_final_cDCGAN_v3/checkpoints/
+models/5_final_cDCGAN_v3/logs/
+models/5_final_cDCGAN_v3/samples/
 models/5_final_cDCGAN_v3_test/
 models/dcgan_discrete_50ep_results/
 models/experiment_pilot_cDCGAN_v2/

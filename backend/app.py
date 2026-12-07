@@ -216,6 +216,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from dcgan_service import (
     load_dcgan_generator,
     load_cdcgan_generator,
+    unload_dcgan_models,
     generate_character_sprites,
     generate as dcgan_generate,
     get_status as get_dcgan_status,
@@ -234,17 +235,64 @@ except ImportError:
     def get_gan_status(): return "Texture GAN Offline"
 
 import threading
+import gc
+import ctypes
+
+def _trim_memory():
+    """Force Python GC and release freed glibc heap pages back to Linux OS (prevents container OOM)."""
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
+
+def _ae_default_status():
+    return "Lazy-Loaded (On Demand)" if os.path.exists(MODEL_PATH) else "Error: File not found"
+
+def _vae_default_status():
+    return "Lazy-Loaded (On Demand)" if (os.path.exists(VAE_ENCODER_PATH) and os.path.exists(VAE_DECODER_PATH)) else "Error: Files not found"
 
 model = None
-model_status = "Loading..."
+model_status = _ae_default_status()
 vae_encoder = None
 vae_decoder = None
-vae_status = "Loading..."
-transformer_status = "Loading..."
-model_lock = threading.Lock()
+vae_status = _vae_default_status()
+transformer_status = "Lazy-Loaded (On Demand)"
+model_lock = threading.RLock()
 
-def load_all_models_background():
-    global model, model_status, vae_encoder, vae_decoder, vae_status, transformer_status
+def _evict_other_models(keep: str = ""):
+    """Unload inactive heavy models so only the active studio model occupies container RAM."""
+    global model, model_status, vae_encoder, vae_decoder, vae_status
+    global GALLERY_INDEX, GALLERY_INDEX_F32, GALLERY_MANIFEST, DATASET_IMAGE_CACHE
+    with model_lock:
+        if keep != "transformer" and transformer_service.is_loaded:
+            transformer_service.unload_model()
+        if keep != "multi_pose" and multi_pose_diffusion_service.is_loaded:
+            multi_pose_diffusion_service.unload_model()
+        if keep != "action_diffusion" and action_diffusion_service.is_loaded:
+            action_diffusion_service.unload_model()
+        if keep != "texture_3d":
+            texture_cgan_service.unload_model()
+        if keep != "dcgan":
+            unload_dcgan_models()
+        if keep != "ae" and model is not None:
+            model = None
+            model_status = _ae_default_status()
+        if keep != "vae":
+            if vae_encoder is not None or vae_decoder is not None:
+                vae_encoder = None
+                vae_decoder = None
+                vae_status = _vae_default_status()
+            if GALLERY_INDEX is not None or GALLERY_MANIFEST:
+                GALLERY_INDEX = None
+                GALLERY_INDEX_F32 = None
+                GALLERY_MANIFEST = []
+            if DATASET_IMAGE_CACHE:
+                DATASET_IMAGE_CACHE.clear()
+        _trim_memory()
+
+def _load_ae_only():
+    global model, model_status
     with model_lock:
         if model is None:
             if os.path.exists(MODEL_PATH):
@@ -260,75 +308,52 @@ def load_all_models_background():
             else:
                 model_status = "Error: File not found"
 
-        if vae_encoder is None or vae_decoder is None:
+def _load_vae_only(need_decoder: bool = True):
+    global vae_encoder, vae_decoder, vae_status
+    with model_lock:
+        if vae_encoder is None or (need_decoder and vae_decoder is None):
             if os.path.exists(VAE_ENCODER_PATH) and os.path.exists(VAE_DECODER_PATH):
                 try:
                     vae_status = "Loading..."
-                    print(f"Loading VAE Encoder from {VAE_ENCODER_PATH}...")
-                    vae_encoder = tf.keras.models.load_model(VAE_ENCODER_PATH, custom_objects={'Sampling': Sampling})
-                    print(f"Loading VAE Decoder from {VAE_DECODER_PATH}...")
-                    vae_decoder = tf.keras.models.load_model(VAE_DECODER_PATH, custom_objects={'Sampling': Sampling})
+                    if vae_encoder is None:
+                        print(f"Loading VAE Encoder from {VAE_ENCODER_PATH}...")
+                        vae_encoder = tf.keras.models.load_model(VAE_ENCODER_PATH, custom_objects={'Sampling': Sampling})
+                    if need_decoder and vae_decoder is None:
+                        print(f"Loading VAE Decoder from {VAE_DECODER_PATH}...")
+                        vae_decoder = tf.keras.models.load_model(VAE_DECODER_PATH, custom_objects={'Sampling': Sampling})
                     vae_status = "Loaded"
                     print("2. Variational Autoencoder (VAE) model loaded successfully.")
-                    
-                    preindex_alucard_samples()
                 except Exception as e:
                     vae_status = f"Error: {e}"
                     print(f"Error loading VAE models: {e}")
             else:
                 vae_status = "Error: Files not found"
 
-        if transformer_service.is_loaded:
-            transformer_status = "Loaded"
-        else:
-            transformer_status = "Lazy-Loaded (On Demand)"
-            print("3. Transformer Semantic Planner ready (Lazy-Loaded on demand).")
+def load_all_models_background():
+    global transformer_status
+    with model_lock:
+        _load_ae_only()
+        _load_vae_only(need_decoder=True)
+        transformer_status = "Loaded" if transformer_service.is_loaded else "Lazy-Loaded (On Demand)"
 
 def ensure_ae_loaded():
-    if model is None and model_status != "Loaded":
-        load_all_models_background()
+    _evict_other_models("ae")
+    if model is None:
+        _load_ae_only()
 
-def ensure_vae_loaded():
-    if transformer_service.is_loaded:
-        transformer_service.unload_model()
-    if (vae_encoder is None or vae_decoder is None) and vae_status != "Loaded":
-        load_all_models_background()
+def ensure_vae_loaded(need_decoder: bool = True):
+    _evict_other_models("vae")
+    if vae_encoder is None or (need_decoder and vae_decoder is None):
+        _load_vae_only(need_decoder=need_decoder)
 
 def ensure_gallery_loaded():
-    if transformer_service.is_loaded:
-        transformer_service.unload_model()
+    _evict_other_models("vae")
     if GALLERY_INDEX is None or len(GALLERY_MANIFEST) == 0:
         load_hierarchical_gallery()
-    get_raw_dataset()
-
-def _load_models_sequentially():
-    import gc
-    try:
-        load_dcgan_generator()
-        gc.collect()
-    except Exception as e:
-        print(f"DCGAN load notice: {e}")
-    try:
-        load_cdcgan_generator()
-        gc.collect()
-    except Exception as e:
-        print(f"cDCGAN load notice: {e}")
-    try:
-        load_all_models_background()
-        gc.collect()
-    except Exception as e:
-        print(f"AE/VAE load notice: {e}")
-    try:
-        load_hierarchical_gallery()
-        gc.collect()
-    except Exception as e:
-        print(f"Gallery load notice: {e}")
 
 @app.on_event("startup")
 def startup_event():
-    print("Backend API server started instantly. Triggering sequential model loading...")
-    thread = threading.Thread(target=_load_models_sequentially, daemon=True)
-    thread.start()
+    print("Backend API server started instantly in low-RAM lazy-load mode (models load on demand).")
 
 @app.get("/status")
 @app.get("/api/status")
@@ -356,6 +381,7 @@ async def dcgan_generate_character_endpoint(
     class_id: int = Form(0)
 ):
     """Endpoint for generating 64x64 transparent character sprites using unconditional DCGAN or cDCGAN v3."""
+    _evict_other_models("dcgan")
     result = generate_character_sprites(
         role=role,
         count=count,
@@ -372,6 +398,7 @@ async def dcgan_generate_character_endpoint(
 @app.get("/dcgan/safe_seed")
 def dcgan_safe_seed_endpoint(seed: int = None):
     """Finds a seed with >= 10% foreground canvas coverage, retrying up to 5 times."""
+    _evict_other_models("dcgan")
     safe_seed = find_safe_seed(seed=seed, max_retries=5)
     return {"seed": safe_seed}
 
@@ -443,6 +470,7 @@ async def prompt_to_sprite_endpoint(
     5. Returns fully-wired assets to GUI.
     """
     try:
+        _evict_other_models("transformer")
         spec = transformer_service.generate_concept_spec(prompt)
     except Exception as e:
         spec = {
@@ -451,6 +479,9 @@ async def prompt_to_sprite_endpoint(
             "art_style": "16-bit Retro Pixel Art",
             "status": f"Fallback: {e}"
         }
+    finally:
+        transformer_service.unload_model()
+        _trim_memory()
 
     char_info = spec.get("main_character", {})
     role_extracted = char_info.get("role", "Generated Sprite")
@@ -461,7 +492,10 @@ async def prompt_to_sprite_endpoint(
         seed = int(hashlib.md5(prompt.encode()).hexdigest(), 16) % (2**31 - 1)
 
     # 1. DCGAN Generation (Unconditional latent space synthesis without artificial class mapping)
+    _evict_other_models("dcgan")
     images_512 = dcgan_generate(n=count, seed=seed)
+    unload_dcgan_models()
+    ensure_ae_loaded()
     
     sprites_data = []
     qa_evaluations = []
@@ -493,6 +527,7 @@ async def prompt_to_sprite_endpoint(
         primary_native = getattr(images_512[0], 'native_64', np.array(images_512[0].resize((64, 64), Image.NEAREST)))
         primary_pil = Image.fromarray(primary_native, mode="RGBA")
         try:
+            _evict_other_models("multi_pose")
             walk_result = multi_pose_diffusion_service.generate_walk_cycle(primary_pil, seed=seed, steps=25)
             response["animation"] = {
                 "walk_cycle_frames": walk_result.get("frames", []),
@@ -552,6 +587,7 @@ def generate_diffusion_endpoint(req: MultiPoseDiffusionRequest):
     try:
         if not req.reference_b64:
             raise HTTPException(status_code=400, detail="Missing required 'reference_b64' image in request.")
+        _evict_other_models("multi_pose")
         return multi_pose_diffusion_service.generate_single_pose(
             reference_input=req.reference_b64,
             action=req.action,
@@ -576,6 +612,7 @@ def generate_walk_cycle_endpoint(req: WalkCycleRequest):
     try:
         if not req.reference_b64:
             raise HTTPException(status_code=400, detail="Missing required 'reference_b64' image in request.")
+        _evict_other_models("multi_pose")
         return multi_pose_diffusion_service.generate_walk_cycle(
             reference_input=req.reference_b64,
             seed=req.seed if req.seed is not None else 42,
@@ -606,6 +643,7 @@ async def action_diffusion_generate_endpoint(req: ActionDiffusionRequest):
     try:
         if not req.reference_b64:
             raise HTTPException(status_code=400, detail="Missing required 'reference_b64' image in request.")
+        _evict_other_models("multi_pose")
         return multi_pose_diffusion_service.generate_single_pose(
             reference_input=req.reference_b64,
             action=req.action or "walk",
@@ -648,6 +686,7 @@ async def gan_generate_texture(
     count: int = Form(4),
     seed: int = Form(None)
 ):
+    _evict_other_models("texture_3d")
     result = texture_cgan_service.generate_textures_batch(category=category, count=count, seed=seed)
     if "error" in result and not result.get("textures"):
         raise HTTPException(status_code=503, detail=result["error"])
@@ -713,6 +752,7 @@ class ConceptRequest(BaseModel):
 @app.post("/generate_concept")
 def generate_concept(req: ConceptRequest):
     try:
+        _evict_other_models("transformer")
         spec = transformer_service.generate_concept_spec(req.prompt)
         return spec
     except ValueError as ve:
@@ -1082,7 +1122,7 @@ CATEGORY_BUCKET_CACHE = {}
 
 def load_hierarchical_gallery():
     global GALLERY_INDEX, GALLERY_INDEX_F32, GALLERY_MANIFEST
-    if GALLERY_INDEX is not None and GALLERY_INDEX_F32 is not None:
+    if GALLERY_INDEX is not None and len(GALLERY_MANIFEST) > 0:
         return
     try:
         models_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "models"))
@@ -1095,19 +1135,19 @@ def load_hierarchical_gallery():
         
         if os.path.exists(npy_path_282k) and os.path.exists(json_path_282k):
             GALLERY_INDEX = np.load(npy_path_282k, mmap_mode="r")
-            GALLERY_INDEX_F32 = GALLERY_INDEX.astype(np.float32)
+            GALLERY_INDEX_F32 = None
             with open(json_path_282k, "r") as f:
                 GALLERY_MANIFEST = json.load(f)
-            print(f"Loaded Full 282K Deduplicated VAE Latent Gallery ({GALLERY_INDEX.shape}) in RAM ({GALLERY_INDEX_F32.nbytes / (1024*1024):.1f} MB) & Manifest ({len(GALLERY_MANIFEST)} items)!")
+            print(f"Loaded Full 282K Deduplicated VAE Latent Gallery ({GALLERY_INDEX.shape}) via mmap & Manifest ({len(GALLERY_MANIFEST)} items)!")
         elif os.path.exists(npy_path_25k) and os.path.exists(json_path_25k):
             GALLERY_INDEX = np.load(npy_path_25k, mmap_mode="r")
-            GALLERY_INDEX_F32 = GALLERY_INDEX.astype(np.float32)
+            GALLERY_INDEX_F32 = None
             with open(json_path_25k, "r") as f:
                 GALLERY_MANIFEST = json.load(f)
             print(f"Loaded Scaled VAE Latent Gallery Index ({GALLERY_INDEX.shape}) & Manifest ({len(GALLERY_MANIFEST)} items) via mmap!")
         elif os.path.exists(npy_path_5k) and os.path.exists(json_path_5k):
             GALLERY_INDEX = np.load(npy_path_5k, mmap_mode="r")
-            GALLERY_INDEX_F32 = GALLERY_INDEX.astype(np.float32)
+            GALLERY_INDEX_F32 = None
             with open(json_path_5k, "r") as f:
                 GALLERY_MANIFEST = json.load(f)
             print(f"Loaded Pre-computed VAE Latent Gallery Index ({GALLERY_INDEX.shape}) & Manifest ({len(GALLERY_MANIFEST)} items) via mmap!")
@@ -1245,7 +1285,7 @@ async def vae_search_similar(
     top_k: int = Form(4),
     category_filter: str = Form(None)
 ):
-    ensure_vae_loaded()
+    ensure_vae_loaded(need_decoder=False)
     ensure_gallery_loaded()
     if vae_encoder is None:
         raise HTTPException(status_code=503, detail="VAE Model unavailable")
@@ -1338,7 +1378,7 @@ async def vae_search_similar(
 
 @app.post("/vae/cluster_assets")
 async def vae_cluster_assets(urls: str = Form(None)):
-    ensure_vae_loaded()
+    ensure_vae_loaded(need_decoder=False)
     ensure_gallery_loaded()
     if vae_encoder is None:
         raise HTTPException(status_code=503, detail="VAE Model unavailable")
@@ -1402,7 +1442,7 @@ async def vae_cluster_assets(urls: str = Form(None)):
 
 @app.post("/vae/retrieve_more")
 async def vae_retrieve_more(category: str = Form("Characters"), top_k: int = Form(8)):
-    ensure_vae_loaded()
+    ensure_vae_loaded(need_decoder=False)
     ensure_gallery_loaded()
     try:
         results = []
@@ -1478,7 +1518,7 @@ async def vae_detect_duplicate(
     image_url_a: str = Form(...),
     image_url_b: str = Form(...)
 ):
-    ensure_vae_loaded()
+    ensure_vae_loaded(need_decoder=False)
     if vae_encoder is None:
         raise HTTPException(status_code=503, detail="VAE Model unavailable")
     try:
@@ -1623,6 +1663,7 @@ def get_3d_templates():
 @app.post("/api/3d/build")
 async def build_3d_prop_endpoint(req: Build3DRequest):
     try:
+        _evict_other_models("texture_3d")
         return mesh_3d_service.build_part_prop_3d(
             template=req.template,
             assignments=req.assignments,
@@ -1641,6 +1682,7 @@ async def build_3d_prop_endpoint(req: Build3DRequest):
 @app.post("/api/3d/texture_part")
 async def texture_part_3d_endpoint(req: TexturePart3DRequest):
     try:
+        _evict_other_models("texture_3d")
         return mesh_3d_service.retexture_prop_part(
             asset_id=req.asset_id,
             part=req.part,
@@ -1666,11 +1708,14 @@ async def texture_part_3d_endpoint(req: TexturePart3DRequest):
 @app.post("/api/3d/generate_prop")
 async def generate_3d_prop_endpoint(req: Prop3DRequest):
     try:
+        _evict_other_models("transformer")
         parsed = mesh_3d_service.parse_prompt_to_part_assignments(
             req.prompt or "",
             template=req.template or "auto",
             transformer_service=transformer_service,
         )
+        transformer_service.unload_model()
+        _evict_other_models("texture_3d")
         res = mesh_3d_service.build_part_prop_3d(
             template=parsed["template"],
             assignments=parsed["assignments"],
@@ -1695,6 +1740,7 @@ async def generate_walk_cycle_3d_endpoint(req: WalkCycle3DRequest):
         if not frames_b64:
             if not req.reference_b64:
                 raise HTTPException(status_code=400, detail="Provide either 'reference_b64' or 'frames_b64'.")
+            _evict_other_models("multi_pose")
             diff_res = multi_pose_diffusion_service.generate_walk_cycle(
                 reference_input=req.reference_b64,
                 seed=req.seed if req.seed is not None else 42,

@@ -55,8 +55,34 @@ _cdcgan_generator = None
 _fixed_latents = None
 _global_palette_u8 = None
 _palette_tf = None
-_status = "Not Loaded"
-_cdcgan_status = "Not Loaded"
+_status = "Lazy-Loaded (On Demand)" if os.path.exists(WEIGHTS_PATH) else "Not Loaded"
+_cdcgan_status = "Lazy-Loaded (On Demand)" if os.path.exists(CDCGAN_WEIGHTS_PATH) else "Not Loaded"
+
+
+def unload_dcgan_models():
+    """Release DCGAN / cDCGAN Keras models and cached palette/latents from RAM."""
+    global _generator, _cdcgan_generator, _fixed_latents, _global_palette_u8, _palette_tf, _status, _cdcgan_status
+    _generator = None
+    _cdcgan_generator = None
+    _fixed_latents = None
+    _global_palette_u8 = None
+    _palette_tf = None
+    _status = "Lazy-Loaded (On Demand)" if os.path.exists(WEIGHTS_PATH) else "Not Loaded"
+    _cdcgan_status = "Lazy-Loaded (On Demand)" if os.path.exists(CDCGAN_WEIGHTS_PATH) else "Not Loaded"
+
+
+def _run_generator_microbatched(gen_model, z_arr: np.ndarray, is_conditional: bool, class_id: int, batch_size: int = 8) -> np.ndarray:
+    """Run generator in micro-batches to avoid large TensorFlow/oneDNN workspace RAM spikes."""
+    chunks = []
+    for start in range(0, len(z_arr), batch_size):
+        z_chunk = tf.constant(z_arr[start:start + batch_size], dtype=tf.float32)
+        if is_conditional:
+            y_chunk = tf.constant(np.full((len(z_chunk),), class_id, dtype=np.int32))
+            logits_chunk = gen_model([z_chunk, y_chunk], training=False)
+        else:
+            logits_chunk = gen_model(z_chunk, training=False)
+        chunks.append(logits_to_image(logits_chunk, _palette_tf, hard=True, noise=False))
+    return np.concatenate(chunks, axis=0) if chunks else np.empty((0, 64, 64, 4), dtype=np.uint8)
 
 class SpriteList(list):
     """Wrapper around list of PIL images that carries Quality Filter candidate statistics."""
@@ -475,15 +501,7 @@ def generate(
                 candidates_z.append(np.clip(z, -2.0, 2.0))
                 
         candidates_z = np.array(candidates_z, dtype=np.float32)
-        z_tensor = tf.constant(candidates_z, dtype=tf.float32)
-        
-        if is_conditional:
-            y_tensor = tf.constant(np.full((len(candidates_z),), effective_class_id, dtype=np.int32))
-            cand_logits = gen_model([z_tensor, y_tensor], training=False)
-        else:
-            cand_logits = gen_model(z_tensor, training=False)
-            
-        cand_imgs = logits_to_image(cand_logits, _palette_tf, hard=True, noise=False)
+        cand_imgs = _run_generator_microbatched(gen_model, candidates_z, is_conditional, effective_class_id)
         
         scored_candidates = []
         backup_candidates = []
@@ -548,14 +566,7 @@ def generate(
                 raw_z.append(np.clip(z, -2.0, 2.0))
                 
         raw_z = np.array(raw_z, dtype=np.float32)
-        z_tensor = tf.constant(raw_z, dtype=tf.float32)
-        if is_conditional:
-            y_tensor = tf.constant(np.full((len(raw_z),), effective_class_id, dtype=np.int32))
-            cand_logits = gen_model([z_tensor, y_tensor], training=False)
-        else:
-            cand_logits = gen_model(z_tensor, training=False)
-            
-        selected_sprites = logits_to_image(cand_logits, _palette_tf, hard=True, noise=False)
+        selected_sprites = _run_generator_microbatched(gen_model, raw_z, is_conditional, effective_class_id)
         filter_stats = {
             "total_candidates": n,
             "accepted_candidates": n,
