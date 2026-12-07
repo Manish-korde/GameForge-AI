@@ -333,10 +333,37 @@ def _part_shield_board() -> trimesh.Trimesh:
 
 
 def _part_shield_rim() -> trimesh.Trimesh:
-    outer = _curved_shield_grid(w=0.78, h=0.98, thick=0.056, curve_z=0.14)
-    # Offset slightly backward so front board face stays visible while rim frames the edge
-    outer.apply_translation([0.0, 0.0, -0.012])
-    return outer
+    """Hollow curved heater-shield border frame so both front & back of wooden board stay visible."""
+    # Heater-shield outer perimeter (CCW in X-Y)
+    outer_pts = [
+        (-0.38, 0.48), (-0.19, 0.48), (0.0, 0.48), (0.19, 0.48), (0.38, 0.48),
+        (0.38, 0.28), (0.38, 0.08), (0.33, -0.12), (0.23, -0.29), (0.11, -0.41),
+        (0.0, -0.49),
+        (-0.11, -0.41), (-0.23, -0.29), (-0.33, -0.12), (-0.38, 0.08), (-0.38, 0.28),
+    ]
+    n = len(outer_pts)
+    hz = 0.030  # slightly thicker than board (0.042 -> +/-0.021) so rim frames both sides
+    verts, faces = [], []
+    for ox, oy in outer_pts:
+        ix, iy = ox * 0.87, oy * 0.89
+        zo = -0.14 * (ox / 0.39) ** 2
+        zi = -0.14 * (ix / 0.39) ** 2
+        verts.extend([
+            [ix, iy, zi + hz],  # 0 front-inner
+            [ox, oy, zo + hz],  # 1 front-outer
+            [ox, oy, zo - hz],  # 2 back-outer
+            [ix, iy, zi - hz],  # 3 back-inner
+        ])
+    for i in range(n):
+        j = (i + 1) % n
+        a, b = i * 4, j * 4
+        for k in range(4):
+            kn = (k + 1) % 4
+            faces.append([a + k, a + kn, b + kn])
+            faces.append([a + k, b + kn, b + k])
+    mesh = trimesh.Trimesh(vertices=np.array(verts, dtype=np.float32), faces=np.array(faces, dtype=np.int64), process=True)
+    mesh.fix_normals()
+    return mesh
 
 
 def _part_shield_boss() -> trimesh.Trimesh:
