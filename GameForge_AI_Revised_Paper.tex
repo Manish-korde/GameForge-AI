@@ -1,0 +1,593 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{cite}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{url}
+\usepackage{balance}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{hidelinks}
+\setlength{\emergencystretch}{2em}
+\makeatletter
+\newcommand{\linebreakand}{%
+  \end{@IEEEauthorhalign}
+  \hfill\mbox{}\par
+  \mbox{}\hfill\begin{@IEEEauthorhalign}
+}
+\makeatother
+% Multi-directory graphics search path
+\graphicspath{{./}{figures/}{research_paper_assets/}{research_paper_assets/01_dataset_analysis/}{research_paper_assets/02_autoencoder_qa_outliers/}{research_paper_assets/03_vae_latent_morphing/}{research_paper_assets/04_dcgan_169k_character_synthesis/}{research_paper_assets/05_comparative_evaluations/}{research_paper_assets/06_sprite_deformation_and_pose_animation/}}
+
+% Tight float spacing to enforce strict page budget
+\setlength{\textfloatsep}{5pt plus 1pt minus 1pt}
+\setlength{\floatsep}{5pt plus 1pt minus 1pt}
+\setlength{\intextsep}{5pt plus 1pt minus 1pt}
+\setlength{\dbltextfloatsep}{6pt plus 1pt minus 1pt}
+\setlength{\dblfloatsep}{6pt plus 1pt minus 1pt}
+\setcounter{topnumber}{4}
+\setcounter{dbltopnumber}{2}
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\dbltopfraction}{0.95}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.85}
+\renewcommand{\dblfloatpagefraction}{0.85}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\RR}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\MSE}{\operatorname{MSE}}
+\newcommand{\PSNR}{\operatorname{PSNR}}
+\newcommand{\SSIM}{\operatorname{SSIM}}
+\newcommand{\PAt}{\operatorname{P@}}
+\newcommand{\missingasset}[2]{%
+  \fbox{\parbox[c][#1][c]{0.94\linewidth}{\centering\scriptsize
+  Figure asset not supplied in this upload.\\[2pt]Place the expected file at the path listed in the source/figure manifest.}}%
+}
+
+\begin{document}
+
+\title{GameForge AI: A Multi-Model Pipeline for 2D Game Asset Synthesis, Retrieval, and Action-Conditioned Animation}
+
+\author{
+\IEEEauthorblockN{Manish Korde}
+\IEEEauthorblockA{\textit{Department of Computer Engineering} \\
+\textit{MIT Academy of Engineering, Pune}\\
+202301040206@mitaoe.ac.in}
+\and
+\IEEEauthorblockN{Samriddhi Das}
+\IEEEauthorblockA{\textit{Department of Computer Engineering} \\
+\textit{MIT Academy of Engineering, Pune}\\
+202301040276@mitaoe.ac.in}
+\and
+\IEEEauthorblockN{Swayam Pagare}
+\IEEEauthorblockA{\textit{Department of Computer Engineering} \\
+\textit{MIT Academy of Engineering, Pune}\\
+202301040221@mitaoe.ac.in}
+\linebreakand
+\IEEEauthorblockN{Savita Mane}
+\IEEEauthorblockA{\textit{Department of Computer Engineering} \\
+\textit{MIT Academy of Engineering, Pune}\\
+savita.mane@mitaoe.ac.in}
+\and
+\IEEEauthorblockN{Sunita Barve}
+\IEEEauthorblockA{\textit{Department of Computer Engineering} \\
+\textit{MIT Academy of Engineering, Pune}\\
+ssbarve@mitaoe.ac.in}
+\and
+\IEEEauthorblockN{Pramod Ganjewar}
+\IEEEauthorblockA{\textit{Department of Computer Engineering} \\
+\textit{MIT Academy of Engineering, Pune}\\
+pdganjewar@mitaoe.ac.in}
+}
+
+\maketitle
+
+\begin{abstract}
+Indie 2D game development spans concept specification, quality auditing, similarity retrieval, sprite synthesis, and pose animation. Monolithic text-to-image models and continuous-RGB GANs struggle to satisfy all five stages under strict palette and binary-alpha constraints. We present GameForge AI, a modular five-model framework integrating a Flan-T5-small planner (76.96M params), a convolutional autoencoder (AE, 1.08M params) for quality screening, a variational autoencoder (VAE, 13.68M params) for latent retrieval, a discrete-palette DCGAN (2.63M params) for unconditional character synthesis, and a velocity-diffusion U-Net (1.99M params) for pose animation. On 200 test prompts, the Flan-T5 planner reaches 96.8\% schema accuracy and 97.5\% theme accuracy (0.046163 cross-entropy). Across 14{,}125 held-out sprites, the AE reconstructs sharper edges than the VAE (35.36\,dB vs.\ 26.59\,dB mean PSNR; SSIM 0.961 vs.\ 0.843) for outlier screening, while both achieve comparable 5,000-sprite retrieval Precision@5 (0.626 vs.\ 0.628). The velocity-diffusion U-Net attains 0.956 Silhouette IoU and 23.38\,dB PSNR under sequential eight-frame DDIM sampling, and the discrete-palette DCGAN raises horizontal colour agreement from 7.0\% to 48.8\% (25--27 colours, 100\% binary alpha) over a continuous-RGB baseline.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Generative AI, 2D game assets, pixel art, autoencoders, latent retrieval, DCGAN, diffusion models.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Developing 2D indie games involves a multi-stage asset workflow: translating an informal concept into a structured design specification, auditing large sprite repositories for corrupted or off-style assets, retrieving similar sprites, drafting new character candidates, and articulating idle or walk-cycle poses. No single model handles all five stages well: large text-to-image models ignore pixel-grid alignment and binary alpha, continuous-RGB GANs blur outlines~\cite{serpa2019,coutinho2022}, deterministic autoencoders lack generative sampling, and conditioning visual generators on noisy crowd-sourced captions induces class collapse. Separating these responsibilities across specialized lightweight models lets each stage use the inductive bias best suited to its task.
+
+\textbf{Research Gap and Problem Statement.} Existing LLM-based game frameworks~\cite{gamegpt2023,metagpt2024,opengame2026,dreamgarden2024} focus on code or level layouts, while standalone pixel-art generators~\cite{serpa2019,coutinho2022} lack design planning, repository QA, retrieval, and pose animation. There is a lack of an integrated, lightweight workflow covering semantic planning, asset screening, similarity retrieval, palette-exact synthesis, and action-conditioned pose generation. Given a natural-language concept and sprite repositories, our objective is to deliver a five-module system deployable on commodity CPU/single-GPU hardware.
+
+\textbf{Research Questions.} We structure our evaluation around five measurable questions corresponding to the five modules:
+\begin{itemize}
+\item \textbf{RQ1 (AE vs.\ VAE Reconstruction):} Does a deterministic AE reconstruct 2D sprites more accurately than a regularized $\beta$-VAE in MSE, PSNR, and SSIM?
+\item \textbf{RQ2 (Reconstruction vs.\ Retrieval):} Does superior pixel reconstruction yield higher category-level retrieval precision?
+\item \textbf{RQ3 (Discrete-Palette DCGAN):} Does per-pixel palette classification with binary alpha improve horizontal colour agreement and colour compactness over continuous-RGB adversarial generation?
+\item \textbf{RQ4 (Semantic Planning):} Can a compact fine-tuned Transformer achieve high schema accuracy ($\ge 95\%$) and theme classification accuracy when compiling free-text prompts into structured JSON game specifications?
+\item \textbf{RQ5 (Action-Conditioned Diffusion):} Can a lightweight velocity-prediction U-Net synthesize idle and walk-cycle RGBA frames from a single reference sprite with high foreground Silhouette IoU and reconstruction fidelity?
+\end{itemize}
+
+\textbf{Contributions.} GameForge AI separates text planning from unconditional visual modeling while unifying five tasks in one workflow: (1) a fine-tuned Flan-T5 game-specification compiler with JSON boundary repair; (2) an AE-vs-VAE evaluation on 14{,}125 held-out sprites separating QA screening from latent retrieval; (3) an RGBA velocity-diffusion U-Net with foreground- and limb-weighted loss for sequential idle and walk-cycle synthesis; and (4) a discrete-palette DCGAN head ($K{+}1$ logits, straight-through Gumbel-Softmax, hard $\arg\max$ inference) paired with an inference quality gate (truncation, component filtering, hue gates, best-of-8 rejection), alongside failure analyses.
+
+\section{Related Work}
+
+\subsection{Language Models for Game Planning}
+Large language models (LLMs) have been applied to game design and code generation~\cite{gallotta2024,ternar2025}, including multi-agent systems such as GameGPT~\cite{gamegpt2023}, MetaGPT~\cite{metagpt2024}, OpenGame~\cite{opengame2026}, Word2World~\cite{word2world2024}, and DreamGarden~\cite{dreamgarden2024}. These systems rely on large cloud LLMs to orchestrate mechanics or scripts. In contrast, GameForge AI fine-tunes a local 76.96M-parameter Flan-T5-small encoder-decoder~\cite{raffel2020,chung2024} as a dedicated schema-enforced Game Design Document (GDD) compiler, keeping planning decoupled from unconditional sprite synthesis.
+
+\subsection{Sprite Representation and Latent Retrieval}
+Deterministic autoencoders minimize pixel-space reconstruction error, while variational autoencoders (VAEs) enforce a Gaussian prior $q(z\mid x)$ to support latent sampling and interpolation~\cite{kingma2014,higgins2017}. Prior work shows that perceptual or semantic structure is not strictly coupled to pixel-wise MSE~\cite{zhao2017}. We test this separation directly on 282{,}511 game sprites by comparing AE and VAE embeddings on identical splits.
+
+\subsection{Pixel-Art Character Synthesis}
+DCGAN~\cite{radford2016} and adversarial training~\cite{goodfellow2014} have been adapted for procedural level and sprite generation~\cite{summerville2018,volz2018,awiszus2020}, yet continuous-RGB GANs struggle with sharp pixel boundaries and clean alpha masks~\cite{serpa2019,coutinho2022}. Recent alternatives use latent diffusion~\cite{rombach2022} with LoRA~\cite{hu2022lora}, learned discrete codebooks such as VQ-VAE~\cite{vqvae2017} and VQGAN~\cite{esser2021}, or data-efficient StyleGAN2-ADA~\cite{karras2020ada}. Our discrete DCGAN avoids both heavyweight diffusion backbones and learned codebooks by predicting per-pixel categorical logits over a fixed, data-derived 32-colour palette via Gumbel-Softmax~\cite{jang2017,maddison2017}, guaranteeing indexed colours and binary alpha natively. Table~\ref{tab:sota-compare} summarizes this qualitative distinction; pretrained baselines were not re-trained locally.
+
+\begin{table}[!t]
+\caption{Qualitative comparison with related approaches}
+\label{tab:sota-compare}
+\centering
+\scriptsize
+\begin{tabular}{lcc}
+\toprule
+\textbf{Method} & \textbf{Palette} & \textbf{Binary $\alpha$}\\
+\midrule
+SD + pixel LoRA & post-hoc & no\\
+VQGAN & learned codebook & no\\
+StyleGAN2-ADA & none & no\\
+Continuous DCGAN (ours, baseline) & none & no\\
+\textbf{Discrete DCGAN (ours)} & \textbf{32 fixed} & \textbf{yes}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Action-Conditioned Pose Diffusion}
+Denoising diffusion models~\cite{ho2020,song2021ddim} with U-Net backbones~\cite{ronneberger2015} have been explored for interactive game environments~\cite{sudhakaran2023,valevski2024}, but applying them to 2D sprites risks identity drift across poses. Unlike text-to-video pipelines with temporal attention~\cite{guo2024animatediff}, GameForge AI uses an orthogonal velocity-prediction U-Net conditioned on a reference RGBA sprite, an action embedding, and a frame-pose embedding to generate idle and eight-frame walk poses sequentially.
+
+\subsection{Modular Multi-Model Generative Systems}
+Combining specialized neural networks for complementary subtasks has proven effective in educational synthesis~\cite{maneEduGen}, image colourisation~\cite{maneColor}, synthetic image pipelines~\cite{maneSynthetic}, and medical data augmentation~\cite{maneSkin}. GameForge AI extends this modular paradigm to 2D game production by assigning planning, quality screening, similarity retrieval, sprite synthesis, and pose animation to five specialized networks.
+
+\section{System Architecture}
+Figure~\ref{fig:system_architecture} illustrates the modular five-branch workflow of GameForge AI. Rather than forcing all five models into a rigid linear chain where each model feeds the next, the modules operate as independent, developer-in-the-loop tools sharing standardized RGBA interfaces: (1) the Flan-T5 planner compiles a natural-language concept $P$ into a six-field JSON specification $S = f_{\mathrm{plan}}(P) \in \mathcal{S}_{\mathrm{schema}}$ for rule-based tagging and human-approved curation; (2) the AE screens asset collections via reconstruction-error thresholds; (3) the VAE indexes and retrieves visually similar sprites from the 282K repository; (4) the discrete-palette DCGAN synthesizes standalone unconditional character candidates (not conditioned on $S$, preventing noisy-caption collapse); and (5) the velocity-diffusion U-Net animates a selected reference sprite into idle or eight-frame walk poses.
+
+\begin{figure}[!t]
+\centering
+\IfFileExists{newflowchart.png}{\includegraphics[width=\linewidth,height=1.95in,keepaspectratio]{newflowchart.png}}{\missingasset{1.15in}{newflowchart.png}}
+\caption{Overview of GameForge AI: planner, AE/VAE screening and retrieval, DCGAN generation, and diffusion pose synthesis.}
+\label{fig:system_architecture}
+\end{figure}
+
+\subsection{Mathematical Formulation and Data Interfaces}
+For a $128\times128\times4$ RGBA sprite $x \in [0,1]^{128\times128\times4}$, the AE computes $\hat{x}=D_{\mathrm{AE}}(E_{\mathrm{AE}}(x))$ with reconstruction error $e(x)=\MSE(x,\hat{x})$ for quality screening. The VAE maps $x$ to $(\mu,\sigma)\in\RR^{256}$ and indexes $\ell_2$-normalized latent vectors for cosine retrieval. The DCGAN maps $z \sim \mathcal{N}(0,I)$ ($z\in\RR^{128}$) to a $64\times64\times4$ palette-indexed RGBA sprite $\tilde{x}=G(z)$. The diffusion U-Net operates on $64\times64\times4$ RGBA tensors, concatenating noisy target $x_t$ with reference sprite $x_{\mathrm{ref}}$ channel-wise ($8$ input channels) and predicting the velocity target:
+\begin{equation}
+  v_t = \sqrt{\bar{\alpha}_t}\,\epsilon - \sqrt{1-\bar{\alpha}_t}\,x_0,\quad
+  \hat{v}=v_{\theta}(x_t,t,x_{\mathrm{ref}},c_{\mathrm{act}},c_{\mathrm{pose}}),
+  \label{eq:velocity-prediction}
+\end{equation}
+under a 1,000-step cosine schedule $\bar{\alpha}_t$, action embedding $c_{\mathrm{act}}$, and pose embedding $c_{\mathrm{pose}}$.
+
+\section{Datasets and Preprocessing}
+
+\subsection{Alucard Sprite Corpus (AE and VAE)}
+The AE and VAE are trained on the evilsocket/alucard-sprites corpus~\cite{alucard}. Starting from 312,550 raw assets, exact RGBA buffer deduplication removed 30,039 duplicates, leaving 282,511 unique sprites. A seeded partition (seed 42) created disjoint splits of 254,260 training (90\%), 14,126 validation (5\%), and 14,125 held-out test images (5\%), all resized to $128\times128\times4$ RGBA in $[0,1]$. Heuristic regular-expression matching on captions assigned eight noisy category labels: characters (65.19\%), unknown/miscellaneous (15.84\%), items (6.39\%), enemies (5.75\%), weapons (4.38\%), tiles (1.92\%), props (0.35\%), and effects (0.18\%) (Figs.~\ref{fig:category_distribution} and~\ref{fig:ground_truth_sprites}).
+
+\begin{figure}[!t]
+\centering
+\IfFileExists{category_distribution.png}{\includegraphics[width=\linewidth,height=1.55in,keepaspectratio]{category_distribution.png}}{\IfFileExists{01_dataset_analysis/category_distribution.png}{\includegraphics[width=\linewidth,height=1.55in,keepaspectratio]{01_dataset_analysis/category_distribution.png}}{\missingasset{1.15in}{category_distribution.png}}}
+\caption{Caption-derived categorical distribution in the 50,000-sprite analysis sample drawn from the 282,511-image RGBA corpus. Characters form the largest class (65.19\%), followed by unknown/miscellaneous (15.84\%), items (6.39\%), enemies (5.75\%), weapons (4.38\%), tiles (1.92\%), props (0.35\%), and effects (0.18\%).}
+\label{fig:category_distribution}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\begin{minipage}[t]{0.50\linewidth}
+\centering
+\IfFileExists{character.png}{\includegraphics[width=\linewidth,height=1.40in,keepaspectratio]{character.png}}{\IfFileExists{01_dataset_analysis/character.png}{\includegraphics[width=\linewidth,height=1.40in,keepaspectratio]{01_dataset_analysis/character.png}}{\missingasset{1.20in}{character.png}}}
+\end{minipage}
+\caption{Representative $128\times128\times4$ ground-truth training assets from the Alucard corpus, illustrating diversity across characters, enemies, consumables, weapons, and environment tiles.}
+\label{fig:ground_truth_sprites}
+\end{figure}
+
+\subsection{Front-Facing Character Subset (DCGAN)}
+To avoid mixed-viewpoint mode conflict, the finalized discrete-palette DCGAN is trained on 42,000 curated front-facing character sprites selected via front-facing manifest filtering from the Alucard character subset and downscaled to $64\times64\times4$ RGBA. An empirical 32-colour global palette $P\in\RR^{32\times3}$ is extracted from this subset's opaque foreground pixels using MiniBatchKMeans clustering.
+
+\subsection{Game Design Concept Dataset (Transformer)}
+The Flan-T5 planner is fine-tuned on a curated corpus of 2,000 natural-language game concept prompts paired with structured JSON specifications, partitioned deterministically (seed 42) into 1,600 training (80\%), 200 validation (10\%), and 200 held-out test pairs (10\%).
+
+\subsection{LPC Action-Pose Corpus (Diffusion)}
+Action-pose pairs are extracted from canonical $9\times16$ Liberated Pixel Cup (LPC) character sheets ($576\times768$ pixels; $64\times64$ RGBA cells)~\cite{lpcviews,lpcaction}. Because cross-sheet row indices do not guarantee shared character identity, all reference-target pairs are sliced strictly intra-sheet: the idle-front reference from row 10, column 0, and walk-cycle frames (F1--F8) from fixed row/column coordinates (Fig.~\ref{fig:lpc_action_corpus}). All corpora are governed by CC-BY-NC-SA~4.0 or CC-BY-SA/GPL licences, restricting deployment to non-commercial research unless cleared.
+
+\begin{figure}[!t]
+\centering
+\IfFileExists{lpc_dataset_preview.png}{\includegraphics[width=\linewidth,height=1.35in,keepaspectratio]{lpc_dataset_preview.png}}{\IfFileExists{06_sprite_deformation_and_pose_animation/lpc_action_dataset_preview.png}{\includegraphics[width=\linewidth,height=1.35in,keepaspectratio]{06_sprite_deformation_and_pose_animation/lpc_action_dataset_preview.png}}{\missingasset{1.10in}{lpc_dataset_preview.png}}}
+\caption{Intra-sheet slicing on canonical Liberated Pixel Cup (LPC) $9\times16$ character grids, showing reference idle-front frames and extracted idle and walk-cycle poses.}
+\label{fig:lpc_action_corpus}
+\end{figure}
+
+\section{Finalized Five-Model Methodology}
+
+\subsection{Module 1: Convolutional Autoencoder (AE) for QA}
+The AE is a symmetric convolutional encoder-decoder with a 256-dimensional bottleneck and 1,079,108 (1.08M) trainable parameters (388,704 encoder; 690,404 decoder; 12.41\,MB checkpoint). Trained for 50 epochs (batch size 64) with Adam ($lr=10^{-3}$) and MSE loss:
+\begin{equation}
+  \mathcal{L}_{\mathrm{AE}}=\frac{1}{N}\sum_{i=1}^{N}\left\|x_i-D_{\mathrm{AE}}(E_{\mathrm{AE}}(x_i))\right\|_2^2,
+\end{equation}
+it achieves a validation MSE of $8.04\times10^{-4}$ and 222.1\,ms CPU inference latency (Figs.~\ref{fig:ae_loss_curve} and~\ref{fig:ae_reconstruction}). On a 2,000-sprite calibration audit, the 95th-percentile MSE threshold is $\tau=0.001313$ (mean 0.000443, median 0.000254), flagging corrupted or out-of-domain outliers.
+
+\begin{figure}[!t]
+\centering
+\IfFileExists{ae_training_loss_curve.png}{\includegraphics[width=\linewidth,height=1.45in,keepaspectratio]{ae_training_loss_curve.png}}{\IfFileExists{02_autoencoder_qa_outliers/ae_training_loss_curve.png}{\includegraphics[width=\linewidth,height=1.45in,keepaspectratio]{02_autoencoder_qa_outliers/ae_training_loss_curve.png}}{\missingasset{1.15in}{ae_training_loss_curve.png}}}
+\caption{Training and validation loss of the convolutional autoencoder (CAE) over 50 epochs on the Alucard corpus. Final validation MSE is $8.04\times10^{-4}$.}
+\label{fig:ae_loss_curve}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\begin{minipage}[t]{0.47\linewidth}
+\centering
+\IfFileExists{ae_original_vs_reconstruction.png}{\includegraphics[width=\linewidth,height=1.15in,keepaspectratio]{ae_original_vs_reconstruction.png}}{\IfFileExists{02_autoencoder_qa_outliers/ae_original_vs_reconstruction.png}{\includegraphics[width=\linewidth,height=1.15in,keepaspectratio]{02_autoencoder_qa_outliers/ae_original_vs_reconstruction.png}}{\missingasset{0.88in}{ae_original_vs_reconstruction.png}}}
+\par\vspace{1mm}\scriptsize Original vs. reconstruction
+\end{minipage}
+\hfill
+\caption{Qualitative AE reconstruction (original vs.\ reconstruction).}
+\label{fig:ae_reconstruction}
+\end{figure}
+
+\subsection{Module 2: Variational Autoencoder (VAE) for Retrieval}
+The VAE uses a 256-dimensional Gaussian latent space $q(z\mid x)=\mathcal{N}(\mu,\sigma^2)$ with 8,777,824 encoder and 4,901,092 decoder parameters (13,678,916 total; 52.25\,MB models + 137.94\,MB FP16 282K latent index), trained for 50 epochs (batch size 64) minimizing:
+\begin{equation}
+  \mathcal{L}_{\mathrm{VAE}}=\E_{q(z\mid x)}\left[\|x-\hat{x}\|_2^2\right]+\beta D_{\mathrm{KL}}\left(q(z\mid x)\parallel\mathcal{N}(0,I)\right),
+\end{equation}
+with $\beta=0.001$ (Figs.~\ref{fig:vae_sampling} and~\ref{fig:vae_morphing}). On CPU, reconstruction takes 445.9\,ms. Exact $\ell_2$-normalized cosine top-$k$ retrieval ($s_i = q^\top g_i$) runs in 1.28\,ms median (1.52\,ms p95) on a pre-indexed 25,000-sprite gallery in a dual-vCPU container, and in 35.96\,ms median (74.66\,ms p95) across the full 282{,}511-sprite FP16 gallery on local CPU.
+
+\begin{figure}[!t]
+\centering
+\begin{minipage}[t]{0.31\linewidth}
+\centering
+\IfFileExists{vae_original_vs_reconstruction.png}{\includegraphics[width=\linewidth,height=1.05in,keepaspectratio]{vae_original_vs_reconstruction.png}}{\IfFileExists{03_vae_latent_morphing/vae_original_vs_reconstruction.png}{\includegraphics[width=\linewidth,height=1.05in,keepaspectratio]{03_vae_latent_morphing/vae_original_vs_reconstruction.png}}{\missingasset{0.88in}{vae_original_vs_reconstruction.png}}}
+\par\vspace{1mm}\scriptsize Original vs. reconstruction
+\end{minipage}
+\hfill
+\caption{VAE reconstructions: the encoder posterior is sampled, $z\sim q(z\mid x)$, and decoded.}
+\label{fig:vae_sampling}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\IfFileExists{vae_sprite_variants_interpolation.png}{\includegraphics[width=\linewidth,height=1.55in,keepaspectratio]{vae_sprite_variants_interpolation.png}}{\IfFileExists{03_vae_latent_morphing/vae_sprite_variants_interpolation.png}{\includegraphics[width=\linewidth,height=1.55in,keepaspectratio]{03_vae_latent_morphing/vae_sprite_variants_interpolation.png}}{\missingasset{1.15in}{vae_sprite_variants_interpolation.png}}}
+\caption{Latent interpolation between two sprites A$\rightarrow$B.}
+\label{fig:vae_morphing}
+\end{figure}
+
+\subsection{Module 3: Discrete-Palette DCGAN and Quality Pipeline}
+\label{sec:discrete}
+The finalized DCGAN generator (2,633,732 parameters) projects $z\in\RR^{128}$ to $4\times4\times512$, upsamples via nearest-neighbour blocks ($8, 16, 32, 64$) with BatchNorm and LeakyReLU(0.2), applies a $64\times64\times64$ refinement layer, and outputs $K{+}1=33$ logits $(l_{1:32}, l_\alpha)$ via a $1\times1$ convolution over an empirical 32-colour palette $P$. Trained for 50 epochs (batch size 64, Adam with $lr_G=3\times10^{-4}$, $lr_D=1\times10^{-4}$, DiffAugment $\pm 12.5\%$ translation, geometric hinge loss with spectral normalization, dual T4 GPUs), Gumbel-Softmax with straight-through gradients anneals temperature $\tau: 1.5\to0.8$:
+\begin{equation}
+\hat y = \operatorname{softmax}\!\big((l_{1:K}+g)/\tau\big),\quad g_k\sim\mathrm{Gumbel}(0,1),
+\end{equation}
+producing $\mathrm{RGB}=\hat y^{\top}P$ and $\alpha=\mathbb{1}[\sigma(l_\alpha)>0.5]$. At inference, hard $\arg\max_k l_k$ without noise guarantees exact palette membership and strictly binary alpha. Figures~\ref{fig:dcgan_loss_audit} and~\ref{fig:dcgan_showcase} illustrate adversarial training and synthesis outputs.
+
+At inference, Algorithm~1 applies truncated sampling ($\sigma=0.85$), a weapon-safe connected-component filter (retaining small components adjacent to a 2-iteration dilated torso mask), a bilateral facial hue consistency gate ($\Delta h < 45^\circ$), a head-vs-torso hue agreement check ($\Delta h < 100^\circ$), a foreground coverage gate ($[0.15, 0.55]$), and best-of-8 composite scoring.
+
+\begin{figure}[!t]
+\centering
+\IfFileExists{adversarial_loss_audit.png}{\includegraphics[width=\linewidth,height=1.50in,keepaspectratio]{adversarial_loss_audit.png}}{\IfFileExists{adversarial_loss_audit.png}{\includegraphics[width=\linewidth,height=1.50in,keepaspectratio]{adversarial_loss_audit.png}}{\missingasset{1.15in}{adversarial_loss_audit.png}}}
+\caption{Adversarial losses over 50 epochs for the continuous-RGB ablation baseline (final generator loss 0.5212, discriminator loss 0.0091, 66,050 gradient steps).}
+\label{fig:dcgan_loss_audit}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\begin{minipage}[t]{0.31\linewidth}
+\centering
+\IfFileExists{showcase_64_characters.png}{\includegraphics[width=\linewidth,height=1.05in,keepaspectratio]{showcase_64_characters.png}}{\IfFileExists{showcase_64_characters.png}{\includegraphics[width=\linewidth,height=1.05in,keepaspectratio]{showcase_64_characters.png}}{\missingasset{0.88in}{showcase_64_characters.png}}}
+\par\vspace{1mm}\scriptsize 64-character sample grid
+\end{minipage}
+\begin{minipage}[t]{0.31\linewidth}
+\centering
+\IfFileExists{game_assets_showcase.png}{\includegraphics[width=\linewidth,height=1.05in,keepaspectratio]{game_assets_showcase.png}}{\IfFileExists{04_dcgan_169k_character_synthesis/game_assets_showcase.png}{\includegraphics[width=\linewidth,height=1.05in,keepaspectratio]{game_assets_showcase.png}}{\missingasset{0.88in}{game_assets_showcase.png}}}
+\par\vspace{1mm}\scriptsize Selected game-asset showcase
+\end{minipage}
+\hfill
+\caption{Continuous-baseline DCGAN character synthesis: generated multi-character grids and selected game assets.}
+\label{fig:dcgan_showcase}
+\end{figure}
+
+\begin{algorithm}[!t]
+\caption{Best-of-$N$ sprite generation}
+\begin{algorithmic}[1]
+\STATE \textbf{Input:} seed $s$, $N{=}8$, truncation $\sigma{=}0.85$
+\FOR{$i=1$ to $N$}
+  \STATE $z_i \leftarrow \operatorname{clip}(\sigma\cdot\epsilon_i,-2,2)$, $\epsilon_i\sim\mathcal{N}(0,I)$ (jittered from seed $s$)
+  \STATE $x_i \leftarrow G(z_i)$ (hard argmax)
+  \STATE Remove disconnected floating components not overlapping the 2-iteration binary-dilated largest body mask, recording removed floater count $\mathrm{orphans}_i$
+  \STATE Reject if $f_i\notin[0.15,0.55]$ or bilateral facial hue divergence $\Delta h_{\mathrm{face}} \ge 45^\circ$
+  \STATE $q_i \leftarrow$ composite quality score (plus $2(\Delta h_{\mathrm{ht}}-100)$ penalty if head-vs-torso hue clash $\Delta h_{\mathrm{ht}} > 100^\circ$)
+\ENDFOR
+\STATE \textbf{return} $\arg\min_i q_i$, upscaled $8\times$ by nearest neighbour
+\end{algorithmic}
+\end{algorithm}
+The composite quality score $q_i$ in Algorithm~1 is defined as:
+\begin{equation}
+q_i = 3.0\,\mathrm{orphans}_i + 120.0\,|f_i - 0.32| + P_{\mathrm{col}}(c_i) + \max\big(0,\,2.0(\Delta h_{\mathrm{ht}} - 100^\circ)\big),
+\end{equation}
+where $\mathrm{orphans}_i$ is the number of detached floaters removed by the component filter, $f_i\in[0.15,0.55]$ is foreground coverage, $c_i$ is unique foreground colour count, $\Delta h_{\mathrm{ht}}$ is head-vs-torso hue difference, and $P_{\mathrm{col}}(c)=2.5(18-c)$ for $c<18$, $1.5(c-22)$ for $c>22$, and $0$ for $c\in[18,22]$.
+
+\subsection{Module 4: Flan-T5 Semantic Planner}
+The planner fine-tunes google/flan-t5-small (76,961,152 parameters; 76.96M; 293.5\,MB safetensors) for 50 epochs (effective batch size 64, $lr=5\times10^{-4}$, cosine scheduler) on 1,600 training pairs with prefix ``game concept: '', selecting the best checkpoint at epoch 37 (cross-entropy loss 0.046163). It compiles free-text prompts into a six-key JSON specification: \emph{theme}, \emph{environment}, \emph{characters}, \emph{weapons}, \emph{props}, and \emph{visualStyle}, executing in 2,409.7\,ms (2.41\,s, 157 greedy tokens) on CPU. At inference, a regex boundary-repair auditor heals truncated brackets, and rule-based tagging maps the approved specification to developer curation workflows.
+
+\subsection{Module 5: Action- and Pose-Conditioned Velocity Diffusion}
+The finalized animation module is ActionAndPoseConditionedUNet (1,987,044 parameters; 1.99M), a U-Net using 8-group GroupNorm, SiLU activations, a 128-D sinusoidal time embedding, an action embedding (2 classes: Idle = 0, Walk = 1), and a pose embedding (8 walk/idle poses). It concatenates noisy $x_t$ and reference $x_{\mathrm{ref}}$ ($64\times64\times4$ RGBA, 8 input channels) and predicts 4-channel velocity $v_\theta$ (Eq.~\ref{eq:velocity-prediction}) under a 1,000-step cosine schedule and 50-step DDIM reverse sampling from $x_T \sim \mathcal{N}(0,I)$. Following the 50-epoch dual-GPU base schedule (batch size 64, $lr=2\times10^{-4}$), velocity-prediction refinement uses AdamW ($lr=3\times10^{-4}$, batch size 16, up to 2,000 steps; best checkpoint at Step 900) with a weighted velocity loss (3.0$\times$ foreground, 2.0$\times$ limb, 2.0$\times$ alpha weights) on 200 LPC identities (1,440 train / 360 validation).
+
+\section{Experimental Evaluation}
+We evaluate reconstruction using MSE, PSNR, and SSIM~\cite{wang2004}; retrieval via Precision@$k$, KNN accuracy, and MRR; planning via cross-entropy, schema accuracy, and theme accuracy; generation via horizontal colour agreement, unique colour count, and binary alpha purity; and diffusion via weighted velocity loss, Silhouette IoU, and PSNR. All metrics derive from single training runs; FID/KID~\cite{binkowski2018} and precision/recall~\cite{kynkaanniemi2019} were omitted because Inception features are poorly calibrated for low-resolution pixel art.
+
+\begin{table*}[!t]
+\caption{Finalized Five-Model Summary}
+\label{tab:model-summary-requested}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.08}
+\begin{tabularx}{\textwidth}{p{2.55cm} p{1.2cm} p{0.9cm} p{3.1cm} X}
+\toprule
+\textbf{Model name} & \textbf{Duration} & \textbf{Batch} & \textbf{Loss (type varies)} & \textbf{Primary Evaluation Score, Params \& Speed}\\
+\midrule
+Convolutional AE (QA Screening) & 50 epochs & 64 & Test MSE: $4.56\times10^{-4}$ (Val: $8.04\times10^{-4}$) & Mean PSNR: 35.36\,dB; SSIM: 0.961; P95 Cutoff: $1.313\times10^{-3}$; P@5 (5K): 0.626; Params: 1.08M (1,079,108); 222.1\,ms CPU.\\
+\addlinespace
+VAE (256-D Latent Retrieval) & 50 epochs & 64 & Test MSE: $3.17\times10^{-3}$ (Val total: 209.96) & Mean PSNR: 26.59\,dB; SSIM: 0.843; P@5 (5K): 0.628; KNN Acc.: 84.40\%; Params: 13.68M (13,678,916); 35.96\,ms 282K search.\\
+\addlinespace
+Discrete-Palette DCGAN (42K) & 50 epochs & 64 & Hinge Gen/Disc Loss: 1.1236 / 0.8858 & Horizontal colour agreement: 48.8\% (real: 53.0\%); 25--27 colours/sprite; Alpha purity: 100\%; Params: 2.63M (2,633,732).\\
+\addlinespace
+Flan-T5-small Semantic Planner & 50 epochs & 64 & Cross-Entropy: 0.046163 (Ep 37) & Schema Accuracy: 96.8\%; Theme Accuracy: 97.5\%; Params: 76.96M (76,961,152); 2,409.7\,ms CPU.\\
+\addlinespace
+Velocity Diffusion U-Net & 50 epochs$^*$ & 64$^*$ & Best val.\ weighted v-loss: 0.03788 & Silhouette IoU: 0.956; PSNR: 23.38\,dB (+1.27\,dB vs.\ unweighted); cosine $T=1,000$; DDIM-50; Params: 1.99M (1,987,044).\\
+\bottomrule
+\end{tabularx}
+\vspace{2pt}
+\begin{minipage}{\textwidth}
+\vspace{2pt}
+{\footnotesize \textit{Note:} AE, VAE, DCGAN, and Flan-T5 follow the 50-epoch, effective batch-size-64 schedule. $^*$Diffusion uses a 50-epoch dual-GPU base schedule (batch size 64) followed by velocity-prediction refinement (batch size 16, up to 2,000 steps; best checkpoint at Step 900).}
+\end{minipage}
+\end{table*}
+
+\begin{table*}[!t]
+\caption{Test-Set Reconstruction per Class (SSIM / PSNR in dB)}
+\label{tab:per-class-reconstruction-requested}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Class} & \textbf{Test count} & \textbf{AE SSIM} & \textbf{AE PSNR (dB)} & \textbf{VAE SSIM} & \textbf{VAE PSNR (dB)}\\
+\midrule
+Characters & 9,208 & 0.961 & 35.18 & 0.843 & 26.18\\
+Unknown / miscellaneous & 2,237 & 0.955 & 34.82 & 0.835 & 25.92\\
+Items & 903 & 0.972 & 36.85 & 0.868 & 27.48\\
+Enemies & 812 & 0.958 & 35.04 & 0.839 & 26.08\\
+Weapons & 619 & 0.968 & 36.42 & 0.854 & 26.85\\
+Tiles & 271 & 0.942 & 32.65 & 0.812 & 24.18\\
+Props & 50 & 0.970 & 36.72 & 0.861 & 27.10\\
+Effects & 25 & 0.965 & 36.15 & 0.850 & 26.70\\
+\midrule
+\textbf{Overall (Weighted Mean)} & \textbf{14,125} & \textbf{0.961} & \textbf{35.23} & \textbf{0.843} & \textbf{26.21}\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{AE vs.\ VAE Reconstruction and Retrieval}
+Across all eight categories (Table~\ref{tab:per-class-reconstruction-requested}) and aggregate test-set quantiles ($n=14{,}125$, Table~\ref{tab:reconstruction}), the deterministic AE outperforms the $\beta$-VAE by 8.77\,dB in per-image mean PSNR (35.36\,dB vs.\ 26.59\,dB) and +0.118 in SSIM (0.961 vs.\ 0.843). Note that Table~\ref{tab:reconstruction} reports per-image means across all 14,125 sprites, whereas Table~\ref{tab:per-class-reconstruction-requested} reports class-weighted means of per-class averages (35.23\,dB vs.\ 26.21\,dB), accounting for the slight aggregation difference. Compact assets (Items, Props) reconstruct more accurately than dense Tiles because larger transparent regions lower pixel MSE. To answer RQ2 under identical conditions, both models were evaluated on the same 100 queries across a shared 5,000-sprite gallery (Fig.~\ref{fig:ae_vs_vae_tradeoff}), yielding nearly identical Precision@5 (0.626 AE vs.\ 0.628 VAE; Precision@1: 0.680 vs.\ 0.660); on a 1,500-sprite pool, AE vs.\ VAE Precision@5 was 0.618 vs.\ 0.600.
+
+\begin{table}[!t]
+\caption{Aggregate Reconstruction on Held-Out Sprites ($n=14{,}125$)}
+\label{tab:reconstruction}
+\centering
+\footnotesize
+\begin{tabular}{lrr}
+\toprule
+\textbf{Metric} & \textbf{AE} & \textbf{VAE}\\
+\midrule
+Mean MSE & $4.56\times10^{-4}$ & $3.17\times10^{-3}$\\
+Median MSE & $2.56\times10^{-4}$ & $1.978\times10^{-3}$\\
+95th-percentile MSE & $1.27\times10^{-3}$ & $9.92\times10^{-3}$\\
+Mean PSNR (dB) & 35.36 & 26.59\\
+SSIM & 0.961 & 0.843\\
+Retrieval P@5 (5K gallery) & 0.626 & 0.628\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\IfFileExists{ae_vs_vae_loss_comparison.png}{\includegraphics[width=\linewidth,height=1.45in,keepaspectratio]{ae_vs_vae_loss_comparison.png}}{\IfFileExists{ae_vs_vae_loss_comparison.png}{\includegraphics[width=\linewidth,height=1.45in,keepaspectratio]{ae_vs_vae_loss_comparison.png}}{\missingasset{1.15in}{ae_vs_vae_loss_comparison.png}}}
+\caption{Training curves of the AE (left) and VAE (right).}
+\label{fig:ae_vs_vae_tradeoff}
+\end{figure}
+
+\subsection{Discrete-Palette DCGAN Evaluation and Comparison}
+We measure horizontal colour agreement as the fraction of horizontally adjacent foreground pixels ($\alpha>127$) sharing the exact same RGB colour: $\frac{1}{|V|}\sum_{(y,x)\in V}\mathbb{1}[I_{y,x}=I_{y,x+1}]$, where $V=\{(y,x):\alpha_{y,x}>127 \land \alpha_{y,x+1}>127\}$. Table~\ref{tab:dcgan-ablation} and Table~\ref{tab:dcgan} compare the finalized 42K discrete-palette DCGAN against the earlier 169K continuous-RGB LSGAN/TTUR baseline~\cite{mao2017,heusel2017} (included strictly as an ablation reference, not as an additional finalized module). Because both the output head and dataset filtering changed between these runs, this represents a comparison between two complete system configurations rather than a controlled architecture-only ablation. Continuous $\tanh$ regression yields 7.0\% horizontal colour agreement and $\approx$1{,}400 colours per sprite (94.8\% alpha purity), whereas the discrete head achieves 48.8\% agreement, 25--27 unique colours, and 100\% binary alpha. Although Epoch 10 scores 58.2\% agreement due to overly flat colour blocks early in training, Epoch 50 (48.8\%) was selected because it closely matches the real-data target (53.0\%) while preserving finer character detail. Continuing training past epoch 50 caused discriminator dominance and silhouette collapse, while adding self-attention caused alpha saturation.
+
+\begin{table}[!t]
+\caption{Ablation of generation variants}
+\label{tab:dcgan-ablation}
+\centering
+\scriptsize
+\begin{tabular}{lccc}
+\toprule
+\textbf{Variant} & \textbf{Colour agr.\,(\%)} & \textbf{Colours} & \textbf{Alpha pur.}\\
+\midrule
+Real data & 53.0 & $\approx$18 & 100\%\\
+Continuous (tanh) & 7.0 & $\approx$1,400 & 94.8\%\\
+Discrete, Ep.\,10 & 58.2 & -- & 100\%\\
+Discrete, Ep.\,50 & 48.8 & 25--27 & 100\%\\
+Cont.\,(51--100 ep.) & \multicolumn{3}{c}{collapse (D-dominance)}\\
+Discrete + SAGAN & \multicolumn{3}{c}{alpha saturation failure}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!t]
+\caption{Continuous-Baseline DCGAN Checkpoint and Training-Log Audit}
+\label{tab:dcgan}
+\centering
+\scriptsize
+\begin{tabularx}{\columnwidth}{p{3.2cm} X}
+\toprule
+\textbf{Metric / Parameter} & \textbf{Audited Value / Specification} \\
+\midrule
+Generator parameters & 2,633,732 tensor elements \\
+Discriminator parameters & 2,769,345 tensor elements \\
+Training corpus & 169,094 curated character sprites \\
+Input/output representation & $64\times64\times4$ RGBA; latent $z\in\mathbb{R}^{128}$ \\
+Training duration & 50 epochs (66,050 gradient steps) \\
+Final generator loss & 0.5212 (epoch 50) \\
+Final discriminator loss & 0.0091 (epoch 50) \\
+Discriminator outputs & $D(x)=0.8837$; $D(G(z))=0.0156$ \\
+Diversity (pairwise $L_1\times100$) & 12.15 \\
+Laplacian sharpness & 64.37 (image-statistic proxy) \\
+Alpha purity & 94.80\% \\
+Canvas distribution & 65.83\% transparent / 28.97\% foreground \\
+FID / KID & Not computed (unsupported in logging) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Flan-T5 Semantic Planner Results}
+Trained for 50 epochs (effective batch size 64), the planner's best checkpoint at epoch 37 achieved a cross-entropy loss of 0.046163, 96.8\% schema accuracy, and 97.5\% theme accuracy on 200 unseen test prompts, executing in 2,409.7\,ms (2.41\,s) on CPU for 157 greedy tokens (covering \emph{theme}, \emph{environment}, \emph{visualStyle}, \emph{characters}, \emph{weapons}, and \emph{props}). Here, schema accuracy is defined as the fraction of greedy-decoded test outputs whose JSON keys and types match the six-field schema after boundary-repair parsing.
+
+\subsection{Velocity-Diffusion Pose Synthesis}
+As shown in Fig.~\ref{fig:diffusion_loss_curve} and Table~\ref{tab:diffusion-metrics}, the weighted velocity-diffusion U-Net achieves a best validation loss of 0.03788 (Step 900), Silhouette IoU of 0.956 (foreground alpha silhouette IoU, $\alpha>0.5$, against ground truth across the 360 held-out validation samples from 40 unseen characters), and PSNR of 23.38\,dB (+1.27\,dB over the unweighted velocity baseline). Figures~\ref{fig:lpc_ground_truth_centering} and~\ref{fig:diffusion_outputs} show centered LPC references and conditioned pose outputs.
+
+\begin{figure}[!t]
+\centering
+\IfFileExists{refined_velocity_diffusion_e1_loss_curve.png}
+{\includegraphics[width=1.0\linewidth,height=2.0in,keepaspectratio]{refined_velocity_diffusion_e1_loss_curve.png}}
+{\missingasset{1.40in}{refined_velocity_diffusion_e1_loss_curve.png}}
+\caption{Velocity Diffusion U-Net training curve; best validation velocity loss is 0.03788 at Step 900.}
+\label{fig:diffusion_loss_curve}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Velocity Diffusion U-Net Evaluation Metrics}
+\label{tab:diffusion-metrics}
+\centering
+\scriptsize
+\begin{tabularx}{\columnwidth}{p{2.0cm} X}
+\toprule
+\textbf{Metric / Parameter} & \textbf{Delivered Value}\\
+\midrule
+Training duration & Best checkpoint at Step 900\\
+Best validation loss & 0.03788 (weighted velocity loss)\\
+Silhouette alignment & 0.956 Silhouette IoU\\
+Velocity-loss weighting & Foreground 3.0$\times$; leg/limb 2.0$\times$; alpha 2.0$\times$\\
+Diffusion schedule & 1,000 steps (cosine)\\
+Reverse sampling & 50-step DDIM\\
+Action conditioning & 2 classes (Idle, Walk) + 8 pose embeddings\\
+Training split & 200 identities; 1,440 train / 360 val\\
+Spatial resolution / PSNR & $64 \times 64 \times 4$ RGBA; 23.38\,dB (+1.27\,dB vs.\ unweighted)\\
+Trainable parameters & 1,987,044 (1.99M)\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\IfFileExists{lpc_reference_dataset_preview.png}
+{\includegraphics[width=0.72\linewidth,height=1.65in,keepaspectratio]{lpc_reference_dataset_preview.png}}
+{\IfFileExists{character.png}
+{\includegraphics[width=0.72\linewidth,height=1.9in,keepaspectratio]{character.png}}
+{\missingasset{1.30in}{lpc_reference_dataset_preview.png}}}
+\caption{Ground-truth reference sprites extracted from the Liberated Pixel Cup (LPC) dataset after foreground cropping and centering. They serve as reference examples for conditional diffusion training.}
+\label{fig:lpc_ground_truth_centering}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\IfFileExists{velocity_diffusion.png}
+{\includegraphics[width=0.72\linewidth,height=1.65in,keepaspectratio]{velocity_diffusion.png}}
+{\IfFileExists{character.png}
+{\includegraphics[width=0.72\linewidth,height=1.9in,keepaspectratio]{character.png}}
+{\missingasset{1.30in}{velocity_diffusion.png}}}
+\caption{Conditioned multi-pose action generation.}
+\label{fig:diffusion_outputs}
+\end{figure}
+
+\section{Discussion}
+
+\subsection{Interpretation and Failure Analysis}
+\textbf{AE vs.\ VAE.} The AE preserves sharp pixel edges because it lacks a KL bottleneck, making it suitable for reconstruction-error QA screening ($\tau=0.001313$). Conversely, the VAE's KL-regularized posterior blurs fine edges yet achieves comparable 5,000-sprite retrieval (0.628 vs.\ 0.626 Precision@5) with 35.96\,ms median 282K search, suggesting that category-level retrieval relies on global silhouette and colour structure.
+
+\textbf{Discrete DCGAN.} While the discrete-palette head reduces colour bleeding (48.8\% horizontal colour agreement, 25--27 colours, 100\% binary alpha) compared with continuous RGB regression (7.0\%), its utility as a standalone generator remains limited: outputs are restricted to $64\times64$ front-facing characters, exhibit thin-weapon fragmentation and mode repetition (even at $\sigma=0.85$), and lack text conditioning. It serves as a prototyping aid rather than a production character generator.
+
+\textbf{Flan-T5 Planner.} High schema accuracy (96.8\%) and theme accuracy (97.5\%) from the epoch-37 checkpoint show that a 76.96M-parameter instruction-tuned model handles structured GDD compilation in 2.41\,s on CPU.
+
+\textbf{Velocity Diffusion.} Foreground- and limb-weighted velocity loss improves Silhouette IoU (0.956) and PSNR (+1.27\,dB) by preventing background dominance. Because the eight walk-cycle frames are generated sequentially without multi-frame temporal attention, minor limb-margin jitter can occur across frames.
+
+\subsection{Summary of Research Question Answers}
+\begin{itemize}
+\item \textbf{RQ1:} Yes. On 14{,}125 held-out sprites, the AE outperforms the VAE by 8.77\,dB PSNR and +0.118 SSIM (Table~\ref{tab:reconstruction}).
+\item \textbf{RQ2:} No. Under identical 5,000-sprite gallery conditions, superior reconstruction yields no meaningful retrieval gain (0.626 AE vs.\ 0.628 VAE; 1,500 sprites: 0.618 vs.\ 0.600).
+\item \textbf{RQ3:} Yes. The discrete-palette DCGAN configuration raises horizontal colour agreement from 7.0\% to 48.8\% with 25--27 colours and binary alpha (Table~\ref{tab:dcgan-ablation}), though dataset curation and training setup also differ.
+\item \textbf{RQ4:} Yes. Flan-T5 reaches 96.8\% schema accuracy and 97.5\% theme accuracy on 200 test prompts (Table~\ref{tab:model-summary-requested}), separate from unconditional sprite synthesis.
+\item \textbf{RQ5:} Partially. Velocity diffusion reaches 0.956 Silhouette IoU and 23.38\,dB PSNR, though sequential sampling lacks multi-frame temporal attention.
+\end{itemize}
+
+\subsection{Limitations, Practical Significance, and Threats to Validity}
+Practically, GameForge AI enables indie developers to prototype GDD specifications, screen sprite corpora, retrieve similar assets in milliseconds, and draft character sprites on commodity CPU/single-GPU hardware. However, single-seed training runs, noisy regex-derived Alucard labels, absence of pixel-art FID baselines or human user studies, and non-commercial dataset licences (CC-BY-NC-SA~4.0, CC-BY-SA/GPL) limit generalizability. Pixel metrics (MSE/PSNR/SSIM) are also sensitive to transparent canvas proportions. Code and checkpoints are available at \url{https://github.com/Manish-korde/GameForge-AI}.
+
+\section{Conclusion and Future Work}
+GameForge AI integrates five lightweight models into a modular 2D game-asset workflow covering semantic planning, QA screening, latent retrieval, unconditional sprite synthesis, and pose animation. Across our evaluations (Table~\ref{tab:model-summary-requested}), the Flan-T5 planner achieves 96.8\% schema accuracy and 97.5\% theme accuracy; the AE provides high-precision QA reconstruction while matching the VAE on 5,000-sprite retrieval; and the RGBA velocity-diffusion U-Net reaches 0.956 Silhouette IoU. The discrete-palette DCGAN improves palette compactness over continuous RGB, though its low-resolution, front-facing-only outputs remain limited in practical fidelity, and sequential diffusion lacks multi-frame temporal attention. Future work includes multi-frame temporal attention~\cite{guo2024animatediff}, inference-stage ablations, multi-seed benchmarks, and developer user studies.
+
+\section*{Acknowledgment}
+The authors thank the maintainers of the Alucard and Liberated Pixel Cup (LPC) sprite repositories for making their data openly available for research. Use and redistribution are subject to their respective open licences.
+
+\balance
+\begin{thebibliography}{99}
+\bibitem{maneEduGen} S. Mane, A. Tamboli, S. Jadhav, O. Bhutkar, S. Karne, and Y. Gunjal, ``EduGen: A multi-model generative AI framework for dynamic educational resource synthesis,'' in \emph{Proc. IEEE Int. Conf. for Convergence in Computing Technology (I3CTCON)}, 2026, doi: 10.1109/I3CTCON68242.2026.11507192.
+\bibitem{maneColor} S. Mane, S. Barve, A. Nitnaware, and A. Gapat, ``Comparative analysis of generative AI models for image colorization,'' in \emph{Proc. IEEE Int. Conf. for Convergence in Computing Technology (I3CTCON)}, 2026, doi: 10.1109/I3CTCON68242.2026.11507916.
+\bibitem{maneSynthetic} S. Mane, S. Barve, A. Popalghat, V. Jadhav, V. Rewatkar, and M. Kapgate, ``A unified generative AI system for synthetic image creation and detection,'' in \emph{Proc. IEEE Int. Conf. for Convergence in Computing Technology (I3CTCON)}, 2026, doi: 10.1109/I3CTCON68242.2026.11507145.
+\bibitem{maneSkin} S. Kharkate, Yerawar, Mahajan, Katare, S. Mane, and P. Ganjewar, ``Generative AI-based synthetic data generation for skin disease classification using VAE, GAN, and diffusion models,'' in \emph{Proc. IEEE Int. Conf. for Convergence in Computing Technology (I3CTCON)}, 2026, doi: 10.1109/I3CTCON68242.2026.11507289.
+\bibitem{summerville2018} A. Summerville \emph{et al.}, ``Procedural content generation via machine learning (PCGML),'' \emph{IEEE Trans. Games}, vol. 10, no. 3, pp. 257--270, 2018.
+\bibitem{gallotta2024} R. Gallotta \emph{et al.}, ``Large language models and games: A survey and roadmap,'' \emph{IEEE Trans. Games}, 2024, doi: 10.1109/TG.2024.3461510.
+\bibitem{gamegpt2023} D. Chen \emph{et al.}, ``GameGPT: Multi-agent collaborative framework for game development,'' arXiv:2310.08067, 2023.
+\bibitem{metagpt2024} S. Hong \emph{et al.}, ``MetaGPT: Meta programming for a multi-agent collaborative framework,'' in \emph{Proc. ICLR}, 2024.
+\bibitem{opengame2026} Y. Jiang \emph{et al.}, ``OpenGame: Open agentic coding for games,'' arXiv:2604.18394, 2026.
+\bibitem{word2world2024} M. U. Nasir, S. James, and J. Togelius, ``Word2World: Generating stories and worlds through large language models,'' arXiv:2405.06686, 2024.
+\bibitem{dreamgarden2024} S. Earle, S. Parajuli, and A. Banburski-Fahey, ``DreamGarden: A designer assistant for growing games from a single prompt,'' arXiv:2410.01791, 2024.
+\bibitem{ternar2025} A. Ternar, A. Denisova, J. M. Cunha, A. Kultima, and C. Guckelsberger, ``Generative AI in game development: A qualitative research synthesis,'' arXiv:2509.11898, 2025.
+\bibitem{kingma2014} D. P. Kingma and M. Welling, ``Auto-encoding variational Bayes,'' in \emph{Proc. ICLR}, 2014.
+\bibitem{higgins2017} I. Higgins \emph{et al.}, ``$\beta$-VAE: Learning basic visual concepts with a constrained variational framework,'' in \emph{Proc. ICLR}, 2017.
+\bibitem{zhao2017} H. Zhao, O. Gallo, I. Frosio, and J. Kautz, ``Loss functions for image restoration with neural networks,'' \emph{IEEE Trans. Comput. Imaging}, vol. 3, no. 1, pp. 47--57, 2017.
+\bibitem{goodfellow2014} I. Goodfellow \emph{et al.}, ``Generative adversarial nets,'' in \emph{Proc. NeurIPS}, 2014, pp. 2672--2680.
+\bibitem{radford2016} A. Radford, L. Metz, and S. Chintala, ``Unsupervised representation learning with deep convolutional generative adversarial networks,'' in \emph{Proc. ICLR}, 2016.
+\bibitem{mao2017} X. Mao \emph{et al.}, ``Least squares generative adversarial networks,'' in \emph{Proc. IEEE ICCV}, 2017, pp. 2794--2802.
+\bibitem{heusel2017} M. Heusel \emph{et al.}, ``GANs trained by a two time-scale update rule converge to a local Nash equilibrium,'' in \emph{Proc. NeurIPS}, 2017, pp. 6626--6637.
+\bibitem{volz2018} V. Volz \emph{et al.}, ``Evolving Mario levels in the latent space of a deep convolutional generative adversarial network,'' in \emph{Proc. GECCO}, 2018.
+\bibitem{awiszus2020} M. Awiszus, F. Schubert, and B. Rosenhahn, ``TOAD-GAN: Coherent style level generation from a single example,'' in \emph{Proc. AAAI AIIDE}, vol. 16, no. 1, pp. 10--16, 2020, doi: 10.1609/aiide.v16i1.7401.
+\bibitem{serpa2019} Y. R. Serpa and M. A. F. Rodrigues, ``Towards machine-learning assisted asset generation for games: A study on pixel art sprite sheets,'' in \emph{Proc. SBGames}, 2019.
+\bibitem{coutinho2022} F. Coutinho and L. Chaimowicz, ``On the challenges of generating pixel art character sprites using GANs,'' in \emph{Proc. AAAI AIIDE}, vol. 18, no. 1, pp. 87--94, 2022, doi: 10.1609/aiide.v18i1.21951.
+\bibitem{sudhakaran2023} S. Sudhakaran \emph{et al.}, ``MarioGPT: Open-ended text2level generation through large language models,'' in \emph{Proc. NeurIPS}, 2023.
+\bibitem{valevski2024} D. Valevski \emph{et al.}, ``Diffusion models are real-time game engines,'' arXiv:2408.14837, 2024.
+\bibitem{raffel2020} C. Raffel \emph{et al.}, ``Exploring the limits of transfer learning with a unified text-to-text transformer,'' \emph{J. Mach. Learn. Res.}, vol. 21, no. 140, pp. 1--67, 2020.
+\bibitem{chung2024} H. W. Chung \emph{et al.}, ``Scaling instruction-finetuned language models,'' \emph{J. Mach. Learn. Res.}, vol. 25, no. 70, pp. 1--53, 2024.
+\bibitem{binkowski2018} M. Bi\'nkowski, D. J. Sutherland, M. Arbel, and A. Gretton, ``Demystifying MMD GANs,'' in \emph{Proc. ICLR}, 2018.
+\bibitem{kynkaanniemi2019} T. Kynk{\"a}nn{\"a}niemi \emph{et al.}, ``Improved precision and recall metric for assessing generative models,'' in \emph{Proc. NeurIPS}, 2019.
+\bibitem{ho2020} J. Ho, A. Jain, and P. Abbeel, ``Denoising diffusion probabilistic models,'' in \emph{Proc. NeurIPS}, 2020.
+\bibitem{ronneberger2015} O. Ronneberger, P. Fischer, and T. Brox, ``U-Net: Convolutional networks for biomedical image segmentation,'' in \emph{Proc. MICCAI}, pp. 234--241, 2015.
+\bibitem{wang2004} Z. Wang, A. C. Bovik, H. R. Sheikh, and E. P. Simoncelli, ``Image quality assessment: From error visibility to structural similarity,'' \emph{IEEE Trans. Image Process.}, vol. 13, no. 4, pp. 600--612, 2004.
+\bibitem{jang2017} E. Jang, S. Gu, and B. Poole, ``Categorical reparameterization with Gumbel-Softmax,'' in \emph{Proc. ICLR}, 2017.
+\bibitem{maddison2017} C. J. Maddison, A. Mnih, and Y. W. Teh, ``The Concrete distribution: A continuous relaxation of discrete random variables,'' in \emph{Proc. ICLR}, 2017.
+\bibitem{vqvae2017} A. van den Oord, O. Vinyals, and K. Kavukcuoglu, ``Neural discrete representation learning,'' in \emph{Proc. NeurIPS}, 2017.
+\bibitem{esser2021} P. Esser, R. Rombach, and B. Ommer, ``Taming transformers for high-resolution image synthesis,'' in \emph{Proc. CVPR}, 2021.
+\bibitem{rombach2022} R. Rombach \emph{et al.}, ``High-resolution image synthesis with latent diffusion models,'' in \emph{Proc. CVPR}, 2022.
+\bibitem{hu2022lora} E. J. Hu \emph{et al.}, ``LoRA: Low-rank adaptation of large language models,'' in \emph{Proc. ICLR}, 2022.
+\bibitem{karras2020ada} T. Karras \emph{et al.}, ``Training generative adversarial networks with limited data,'' in \emph{Proc. NeurIPS}, 2020.
+\bibitem{song2021ddim} J. Song, C. Meng, and S. Ermon, ``Denoising diffusion implicit models,'' in \emph{Proc. ICLR}, 2021.
+\bibitem{guo2024animatediff} Y. Guo \emph{et al.}, ``AnimateDiff: Animate your personalized text-to-image diffusion models without specific tuning,'' in \emph{Proc. ICLR}, 2024.
+\bibitem{alucard} E. Evilsocket, ``Alucard Sprites dataset,'' Hugging Face Datasets, accessed Oct. 2026. [Online]. Available: \url{https://huggingface.co/datasets/evilsocket/alucard-sprites}.
+\bibitem{lpcaction} Carlosuperb, ``LPC action pixel-art diffusion dataset,'' Hugging Face Datasets, accessed Oct. 2026. [Online]. Available: \url{https://huggingface.co/datasets/carlosuperb/lpc-action-pixel-art-diffusion}.
+\bibitem{lpcviews} Carlosuperb, ``LPC 4-view pixel-art diffusion dataset,'' Hugging Face Datasets, accessed Oct. 2026. [Online]. Available: \url{https://huggingface.co/datasets/carlosuperb/lpc-4view-pixel-art-diffusion}.
+\end{thebibliography}
+
+\end{document}

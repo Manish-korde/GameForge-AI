@@ -89,3 +89,19 @@ GameForge_AI_Practical_Submission.zip
 GameForge_AI_Practical_Submission/
 models/4_Transformer_2k_v1_backup/
 models/4_Transformer_2k_v1/checkpoint-*/
+
+# 3D Texture datasets, caches, backups & generated outputs
+texture_dataset_v3/
+texture_dataset_v3.zip
+texture_dataset_v5/
+texture_dataset_v5.zip
+cache/
+outputs/
+backend/generated_3d/
+models/6_Texture_cDCGAN_v1_v3_backup/
+models/6_Texture_cDCGAN_v1_v4_backup/
+models/4_cDCGAN_k4_v1/
+models/experiment_pilot_cDCGAN_v2/
+models/5_final_cDCGAN_v3/logs/
+models/5_final_cDCGAN_v3/samples/
+zFINAL FILES/

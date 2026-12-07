@@ -31,6 +31,8 @@ except Exception as e:
 from diffusion_service import diffusion_service
 from action_diffusion_service import action_diffusion_service
 from multi_pose_diffusion_service import multi_pose_diffusion_service
+import mesh_3d_service
+import texture_cgan_service
 
 @tf.keras.utils.register_keras_serializable()
 class Sampling(tf.keras.layers.Layer):
@@ -646,7 +648,7 @@ async def gan_generate_texture(
     count: int = Form(4),
     seed: int = Form(None)
 ):
-    result = generate_textures(category=category, count=count, seed=seed)
+    result = texture_cgan_service.generate_textures_batch(category=category, count=count, seed=seed)
     if "error" in result and not result.get("textures"):
         raise HTTPException(status_code=503, detail=result["error"])
     return result
@@ -655,9 +657,9 @@ async def gan_generate_texture(
 @app.get("/gan/categories")
 def gan_categories():
     return {
-        "categories": ["stone", "grass", "wood", "brick", "dirt"],
-        "gan_status": get_gan_status(),
-        "note": "Category-conditioned texture generation. Each texture has seamless wrap-and-blend applied."
+        "categories": texture_cgan_service.TEXTURE_CLASSES,
+        "gan_status": texture_cgan_service.get_texture_status(),
+        "note": "Seamless circular-padding Texture cDCGAN across 8 game material classes."
     }
 
 
@@ -1554,6 +1556,182 @@ async def vae_anomaly_score(image_url: str = Form(...)):
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
+
+
+class Prop3DRequest(BaseModel):
+    prompt: Optional[str] = "steel sword with leather grip"
+    template: Optional[str] = "auto"
+    seed: Optional[int] = 1337
+    anti_repeat_blend: Optional[bool] = False
+
+
+class Build3DRequest(BaseModel):
+    template: str = "sword"
+    assignments: Optional[dict] = None
+    seed: Optional[int] = 1337
+    anti_repeat_blend: Optional[bool] = False
+    color_edit: Optional[dict] = None
+
+
+class TexturePart3DRequest(BaseModel):
+    asset_id: str
+    part: str
+    material: str
+    seed: Optional[int] = None
+    anti_repeat_blend: Optional[bool] = False
+    tint_hex: Optional[str] = None
+    color_edit: Optional[dict] = None
+    roughness: Optional[float] = None
+    metallic: Optional[float] = None
+    bump_scale: Optional[float] = None
+
+
+class WalkCycle3DRequest(BaseModel):
+    reference_b64: Optional[str] = None
+    frames_b64: Optional[List[str]] = None
+    seed: Optional[int] = 42
+    steps: Optional[int] = 50
+    enable_f7_patch: Optional[bool] = False
+
+
+@app.get("/api/3d/templates")
+def get_3d_templates():
+    classes, catalog = texture_cgan_service.load_texture_config()
+    templates_info = {}
+    for t_id, t_meta in mesh_3d_service.PROP_TEMPLATES.items():
+        templates_info[t_id] = {
+            "name": t_meta["name"],
+            "description": t_meta["description"],
+            "parts": {
+                p_name: {
+                    "default_material": p_meta["default_material"],
+                    "uv_world_size": p_meta["uv_world_size"],
+                }
+                for p_name, p_meta in t_meta["parts"].items()
+            },
+        }
+    return {
+        "templates": templates_info,
+        "materials": [catalog[c] for c in classes if c in catalog],
+        "presets": texture_cgan_service.load_texture_presets(),
+        "color_presets": texture_cgan_service.COLOR_EDIT_PRESETS,
+        "weights": "trained" if texture_cgan_service.is_texture_model_available() else "fallback",
+        "status": texture_cgan_service.get_texture_status(),
+    }
+
+
+@app.post("/api/3d/build")
+async def build_3d_prop_endpoint(req: Build3DRequest):
+    try:
+        return mesh_3d_service.build_part_prop_3d(
+            template=req.template,
+            assignments=req.assignments,
+            seed=req.seed if req.seed is not None else 1337,
+            anti_repeat_blend=bool(req.anti_repeat_blend),
+            color_edit=req.color_edit,
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=422, detail=str(ve))
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"3D build error: {str(e)}")
+
+
+@app.post("/api/3d/texture_part")
+async def texture_part_3d_endpoint(req: TexturePart3DRequest):
+    try:
+        return mesh_3d_service.retexture_prop_part(
+            asset_id=req.asset_id,
+            part=req.part,
+            material=req.material,
+            seed=req.seed,
+            anti_repeat_blend=bool(req.anti_repeat_blend),
+            tint_hex=req.tint_hex,
+            color_edit=req.color_edit,
+            roughness=req.roughness,
+            metallic=req.metallic,
+            bump_scale=req.bump_scale,
+        )
+    except FileNotFoundError as fnf:
+        raise HTTPException(status_code=404, detail=str(fnf))
+    except ValueError as ve:
+        raise HTTPException(status_code=422, detail=str(ve))
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"3D part texture error: {str(e)}")
+
+
+@app.post("/api/3d/generate_prop")
+async def generate_3d_prop_endpoint(req: Prop3DRequest):
+    try:
+        parsed = mesh_3d_service.parse_prompt_to_part_assignments(
+            req.prompt or "",
+            template=req.template or "auto",
+            transformer_service=transformer_service,
+        )
+        res = mesh_3d_service.build_part_prop_3d(
+            template=parsed["template"],
+            assignments=parsed["assignments"],
+            seed=req.seed if req.seed is not None else 1337,
+            anti_repeat_blend=bool(req.anti_repeat_blend),
+            color_edit=parsed.get("color_edit"),
+        )
+        res["parsed"] = parsed
+        return res
+    except ValueError as ve:
+        raise HTTPException(status_code=422, detail=str(ve))
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"3D prop generation error: {str(e)}")
+
+
+@app.post("/api/3d/walk_cycle_3d")
+async def generate_walk_cycle_3d_endpoint(req: WalkCycle3DRequest):
+    try:
+        frames_b64 = req.frames_b64
+        if not frames_b64:
+            if not req.reference_b64:
+                raise HTTPException(status_code=400, detail="Provide either 'reference_b64' or 'frames_b64'.")
+            diff_res = multi_pose_diffusion_service.generate_walk_cycle(
+                reference_input=req.reference_b64,
+                seed=req.seed if req.seed is not None else 42,
+                steps=req.steps or 50,
+                enable_f7_patch=req.enable_f7_patch or False,
+            )
+            raw_frames = diff_res.get("frames") or diff_res.get("frames_b64") or []
+            frames_b64 = [
+                (f.get("image_b64") or f.get("image") or "") if isinstance(f, dict) else str(f)
+                for f in raw_frames
+            ]
+
+        if not frames_b64:
+            raise HTTPException(status_code=500, detail="Diffusion did not return walk-cycle frames.")
+
+        return mesh_3d_service.build_walk_cycle_3d(frames_b64)
+    except HTTPException:
+        raise
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except RuntimeError as re:
+        raise HTTPException(status_code=503, detail=str(re))
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"3D walk-cycle error: {str(e)}")
+
+
+@app.get("/api/3d/download/{asset_id}")
+def download_3d_asset(asset_id: str, fmt: str = "glb"):
+    try:
+        path = mesh_3d_service.get_3d_asset_path(asset_id, fmt=fmt)
+        media_type = "application/zip" if path.endswith(".zip") else ("text/plain" if fmt.lower() == "obj" else "model/gltf-binary")
+        filename = os.path.basename(path)
+        return FileResponse(path, media_type=media_type, filename=filename)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail=f"3D asset '{asset_id}' not found.")
 
 
 # Mount static React frontend SPA dist directory if present (Single-Container Deployment)

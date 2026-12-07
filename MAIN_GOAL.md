@@ -58,3 +58,12 @@ Continuous convolutional DCGAN outputs generated continuous floating-point RGB n
 | **Backend Code** | Python source files | FastAPI app + inference services | **~1 MB** |
 | **Python Runtime Dependencies** | `backend/venv` (2.35 GB) | Pruned `requirements_deploy.txt` (torch-cpu + onnx/tf) | **~350 MB** |
 | **TOTAL ESTIMATED BUNDLE** | **~8,900 MB** | **Lean Isolated Production Package** | **~499 MB (< 1 GB)** |
+
+
+---
+
+## GOAL 3: 3D Game Asset Integration & Local Verification (December 2026)
+
+* **3D Studio (`/3d-studio`)**: Added `backend/mesh_3d_service.py`, `backend/texture_cgan_service.py`, `/api/3d/*` endpoints in `backend/app.py`, and `gui/src/pages/Studio3D.jsx` (Three.js `.glb`/`.obj` viewer + 8 FPS Diffusion 3D Walk-Cycle player), rebuilt into `gui/dist`.
+* **Verification**: `TestMesh3DService` (`backend/test_3d_pipeline.py`) passed 4/4 tests in `1.012s`; `run_gameforge.bat` & `README.md` fixed for one-click local launch.
+* **Pending**: Train and place `models/6_Texture_cDCGAN_v1/texture_cgenerator_ema.pt` via `Notebook/training/03c_Texture_cDCGAN_Training.ipynb` to replace the `cDCGAN v3` muted-grain fallback.

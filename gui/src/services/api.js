@@ -684,3 +684,100 @@ export const fetchActionDiffusionSamples = async () => {
   }
   return { attack_samples: [], walk_samples: [] };
 };
+
+export const fetch3DTemplates = async () => {
+  const res = await fetch(`${BACKEND_URL}/api/3d/templates`);
+  if (!res.ok) throw new Error("Failed to fetch 3D templates");
+  return await res.json();
+};
+
+export const build3DProp = async ({ template = "sword", assignments = null, seed = 1337, antiRepeatBlend = false, colorEdit = null }) => {
+  const res = await fetch(`${BACKEND_URL}/api/3d/build`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      template,
+      assignments,
+      seed: seed !== null && seed !== "" ? parseInt(seed, 10) : 1337,
+      anti_repeat_blend: !!antiRepeatBlend,
+      color_edit: colorEdit || null,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "3D prop build failed");
+  }
+  return await res.json();
+};
+
+export const texture3DPart = async ({
+  assetId,
+  part,
+  material,
+  seed = null,
+  antiRepeatBlend = false,
+  tintHex = null,
+  colorEdit = null,
+  roughness = null,
+  metallic = null,
+  bumpScale = null,
+}) => {
+  const res = await fetch(`${BACKEND_URL}/api/3d/texture_part`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      asset_id: assetId,
+      part,
+      material,
+      seed: seed !== null && seed !== "" ? parseInt(seed, 10) : null,
+      anti_repeat_blend: !!antiRepeatBlend,
+      tint_hex: tintHex || null,
+      color_edit: colorEdit || null,
+      roughness: roughness !== null ? Number(roughness) : null,
+      metallic: metallic !== null ? Number(metallic) : null,
+      bump_scale: bumpScale !== null ? Number(bumpScale) : null,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "Failed to texture part");
+  }
+  return await res.json();
+};
+
+export const generate3DProp = async ({ prompt, template = "auto", seed = 1337, antiRepeatBlend = false }) => {
+  const res = await fetch(`${BACKEND_URL}/api/3d/generate_prop`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      prompt,
+      template,
+      seed: seed !== null && seed !== "" ? parseInt(seed, 10) : 1337,
+      anti_repeat_blend: !!antiRepeatBlend,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "3D prop generation failed");
+  }
+  return await res.json();
+};
+
+export const generate3DWalkCycle = async ({ referenceB64 = null, framesB64 = null, seed = 42, steps = 50, enableF7Patch = false }) => {
+  const res = await fetch(`${BACKEND_URL}/api/3d/walk_cycle_3d`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      reference_b64: referenceB64,
+      frames_b64: framesB64,
+      seed: seed !== null && seed !== "" ? parseInt(seed, 10) : 42,
+      steps: steps ? parseInt(steps, 10) : 50,
+      enable_f7_patch: !!enableF7Patch,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "3D walk-cycle generation failed");
+  }
+  return await res.json();
+};

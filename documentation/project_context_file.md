@@ -100,3 +100,26 @@ FastAPI backend (`backend/app.py`) serves model inference and latent space opera
 2. **Human-in-the-Loop Workflow**: AI provides semantic planning, novel sprite generation, and asset organization to assist indie game developers rather than replacing human artists.
 3. **Responsible Content Boundaries**: Prompt filtering to prevent copyright infringement and inappropriate content.
 4. **License Compliance**: All datasets used under their stated Creative Commons licenses (CC-BY-NC-SA 4.0 for Alucard/PICO-8, CC-BY 4.0 for ViGGO).
+
+
+---
+
+## 🆕 6. Latest Additions & Verified Run Status (December 2026)
+
+### A. Finalized 5-Model Lineup (All Active in Backend)
+1. **Convolutional AE (`1_AE_280k_v1`)**: `1,079,108` params (1.08M), `MSE: 0.000456` (`PSNR: 35.36 dB`, `SSIM: 0.961`), P95 QA cutoff `0.001313`, `222.1 ms` CPU.
+2. **Variational Autoencoder (`2_VAE_280k_v2`)**: `13,678,916` params (13.68M), `MSE: 0.00317` (`PSNR: 26.59 dB`, `SSIM: 0.843`), `Precision@5: 0.628` (5K gallery), `1.28 ms` (25K) / `35.96 ms` (282K FP16) search.
+3. **Discrete-Palette DCGAN (`3_DCGAN_42k_v1`) & cDCGAN (`5_final_cDCGAN_v3`)**: `2,633,732` params (2.63M), 32-color empirical palette + binary alpha, `48.8%` horizontal colour agreement, Best-of-8 quality gate.
+4. **Flan-T5-Small Semantic Planner (`4_Transformer_2k_v1`)**: `76,961,152` params (76.96M), 6-key JSON GDD compiler (`theme`, `environment`, `characters`, `weapons`, `props`, `visualStyle`), `96.8%` schema accuracy, `97.5%` theme accuracy, `2,409.7 ms` CPU.
+5. **Multi-Pose Velocity Diffusion (`5_Diffusion_LPC_v1`)**: `ActionAndPoseConditionedUNet` (`1,987,044` params / 1.99M), `64×64×4` RGBA, 1,000-step cosine schedule, 50-step DDIM, Idle (0) + Walk (1, F1–F8), Silhouette IoU `0.956`, PSNR `23.38 dB`.
+
+### B. 3D Game Asset Integration (5-Model-Only Constraint)
+- **Backend Services**: `backend/mesh_3d_service.py` (8 UV-mapped prop templates, Sobel normal/roughness maps, vectorized `sprite_to_relief_mesh`, `.glb`/`.obj` export via `trimesh`) & `backend/texture_cgan_service.py` (8-class `64×64` circular-padding Texture cDCGAN loader).
+- **Endpoints (`backend/app.py`)**: `GET /api/3d/templates`, `POST /api/3d/generate_prop`, `POST /api/3d/walk_cycle_3d`, `GET /api/3d/download/{asset_id}`.
+- **Frontend (`gui/src/pages/Studio3D.jsx`)**: Interactive Three.js WebGL viewer at `/3d-studio` (built into `gui/dist/index.html`).
+- **Training Notebook**: `Notebook/training/03c_Texture_cDCGAN_Training.ipynb` (v2). **Pending:** `models/6_Texture_cDCGAN_v1/texture_cgenerator_ema.pt` is not yet trained/placed locally, so `/api/3d/generate_prop` currently falls back to muted surface grain from `cDCGAN v3`.
+- **Tests**: `backend/test_3d_pipeline.py` verified (`TestMesh3DService` 4/4 in `1.012s`; full 9/9 suite passed).
+
+### C. Local Launcher & Submission / Paper Assets
+- **Local Launcher**: `run_gameforge.bat` & `README.md` fixed (`cd backend` -> `uvicorn app:app`, port `8000` stale-PID cleanup, `/status` readiness poll).
+- **Submission & Paper**: `zFINAL FILES/GameForge_AI_Final_Submission/` compiled; `GameForge_AI_Revised_Paper.tex` updated to reflect all 5 finalized models.

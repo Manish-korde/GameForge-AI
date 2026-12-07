@@ -137,33 +137,38 @@ To ensure a controlled, fair scientific comparison, all visual models were groun
 
 ---
 
-## 🚀 How to Run the Application
+## 🚀 How to Run the Application Locally
 
-The project consists of a Python FastAPI backend and a React/Vite web GUI.
+### Option A: One-Click Launch (Windows)
+Double-click [`run_gameforge.bat`](run_gameforge.bat) in the project root. It automatically serves the pre-built React UI + FastAPI AI backend on `http://127.0.0.1:8000` and opens your browser once the models are ready.
 
-### 1. AI Backend (FastAPI)
-```bash
-# Activate virtual environment
-.\backend\venv\Scripts\Activate.ps1
+---
 
-# Start Uvicorn server on port 8000
-python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000 --reload
+### Option B: Manual Development Mode (Two Terminals)
+
+#### 1. AI Backend (FastAPI)
+> **Important:** Run Uvicorn from inside the `backend` folder (`app:app`), not from the repository root.
+
+```powershell
+cd backend
+.\venv\Scripts\Activate.ps1
+python -m uvicorn app:app --host 127.0.0.1 --port 8000 --reload
 ```
-- Multi-Pose Diffusion Status: `http://127.0.0.1:8000/generate/diffusion/status`
 - General Status: `http://127.0.0.1:8000/status`
+- Multi-Pose Diffusion Status: `http://127.0.0.1:8000/generate/diffusion/status`
 
-### 2. React Web GUI
-```bash
+#### 2. React Web GUI (Vite Dev Server)
+```powershell
 cd gui
 npm install
 npm run dev
 ```
-Open [http://localhost:5173/action-studio](http://localhost:5173/action-studio) in your browser.
+Open [http://localhost:5173](http://localhost:5173) in your browser (or [http://localhost:5173/3d-studio](http://localhost:5173/3d-studio) for the 3D Asset Studio, [http://localhost:5173/diffusion](http://localhost:5173/diffusion) for Multi-Pose Diffusion).
 
 ---
 
 ## ⚖️ Ethical Deployment & Responsible AI
 
-1. **Dataset Licensing & Credit**: Attribution to original 2D pixel-art creators (`evilsocket/alucard-sprites`, CC-BY-NC-SA 4.0).
+1. **Dataset Licensing & Credit**: Attribution to original 2D pixel-art creators (`evilsocket/alucard-sprites`, CC-BY-NC-SA 4.0) and CC0 PBR texture sources (`ambientCG` via API v3 and **Powered by Poly Haven**).
 2. **Human-in-the-Loop Oversight**: AI serves as an assistive workflow tool for indie game developers rather than replacing human artists.
 3. **Transparent Model Boundaries**: Discloses validated capabilities and known physical limitations (e.g., F7 right-leg stride compression: 38.9%).

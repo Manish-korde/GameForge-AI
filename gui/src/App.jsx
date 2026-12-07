@@ -9,6 +9,7 @@ import ActionStudio from './pages/ActionStudio';
 import AssetLibrary from './pages/AssetLibrary';
 import Experiments from './pages/Experiments';
 import About from './pages/About';
+import Studio3D from './pages/Studio3D';
 
 function App() {
   return (
@@ -23,6 +24,7 @@ function App() {
         <Route path="vae" element={<VAEStudio />} />
         <Route path="dcgan" element={<DCGANStudio />} />
         <Route path="diffusion" element={<ActionStudio />} />
+        <Route path="3d-studio" element={<Studio3D />} />
         
         {/* Backward-Compatible Route Aliases & Secondary Tools */}
         <Route path="actions" element={<ActionStudio />} />

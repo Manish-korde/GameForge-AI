@@ -95,3 +95,15 @@ Use these exact empirical values for presentations, examiner defense, and paper 
 * **Zoomed 8× Weapon Fidelity Sheet:** `phase_dcgan_improvement/zoomed_8x_forensic_comparison.png`
 * **GUI Live Verified Output:** `phase_dcgan_improvement/gui_service_verified_output.png`
 * **Tri-Model Master Dossier (HTML):** `GAN_VERDICT_DOSSIER_FOR_CLAUDE.html`
+
+
+---
+
+## 🔄 Latest Update & Ground Truth (December 4, 2026)
+
+- **Module 5 (Multi-Pose Velocity Diffusion) — Finalized & Deployed:** Replaced the earlier blurry DDPM baseline with `ActionAndPoseConditionedUNet` (`1,987,044` params, `models/5_Diffusion_LPC_v1/checkpoint_best.pt`, `64×64×4` RGBA, 50-step DDIM, Idle & Walk F1–F8, Silhouette IoU `0.956`, PSNR `23.38 dB`).
+- **3D Game Asset Integration (Using Existing 5 Model Families Only):**
+  - Implemented `backend/mesh_3d_service.py`, `backend/texture_cgan_service.py`, 4 FastAPI `/api/3d/*` routes, and Three.js `gui/src/pages/Studio3D.jsx` (`/3d-studio`, built into `gui/dist`).
+  - `backend/test_3d_pipeline.py` (`TestMesh3DService`) passed **4/4 tests in 1.012s** (and full 9/9 suite passed previously).
+  - **Known Pending Gap:** `models/6_Texture_cDCGAN_v1/texture_cgenerator_ema.pt` (from `Notebook/training/03c_Texture_cDCGAN_Training.ipynb`) is not yet trained/placed locally; prop geometry uses 8 `trimesh` templates; VAE 3D morphing and cross-studio "Send to 3D" buttons are not yet added.
+- **Launcher & Research Paper:** Fixed `run_gameforge.bat` + `README.md` local launch commands; updated `GameForge_AI_Revised_Paper.tex` and `zFINAL FILES/GameForge_AI_Final_Submission/`.

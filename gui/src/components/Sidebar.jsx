@@ -32,6 +32,12 @@ export default function Sidebar() {
       desc: "Multi-Pose Walk Cycle",
       icon: "🏃",
       path: "/diffusion"
+    },
+    {
+      name: "3D Studio",
+      desc: "AI-Textured Props & 3D Walk",
+      icon: "🧊",
+      path: "/3d-studio"
     }
   ];
 

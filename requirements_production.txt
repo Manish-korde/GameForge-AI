@@ -8,6 +8,7 @@ uvicorn==0.52.4
 numpy==2.2.6
 pillow==12.3.0
 scipy==1.15.3
+trimesh>=4.0.0
 pydantic==2.13.4
 pydantic_core==2.46.4
 python-dotenv==1.2.3

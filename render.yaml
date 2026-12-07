@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: gameforge-ai
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /status
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: CUDA_VISIBLE_DEVICES
+        value: "-1"
+      - key: TF_ENABLE_ONEDNN_OPTS
+        value: "0"
+      - key: PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION
+        value: "python"
