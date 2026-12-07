@@ -15,6 +15,7 @@ from collections import OrderedDict
 import io
 import os
 import re
+import tempfile
 import uuid
 import zipfile
 from typing import Dict, List, Optional, Tuple
@@ -28,8 +29,18 @@ from trimesh.visual.texture import TextureVisuals
 
 import texture_cgan_service
 
-OUTPUT_3D_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "generated_3d"))
-os.makedirs(OUTPUT_3D_DIR, exist_ok=True)
+_LOCAL_3D_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "generated_3d"))
+try:
+    os.makedirs(_LOCAL_3D_DIR, exist_ok=True)
+    # Test writability (read-only container filesystems like hostless.cloud)
+    _probe = os.path.join(_LOCAL_3D_DIR, ".write_test")
+    with open(_probe, "w", encoding="utf-8") as _f:
+        _f.write("ok")
+    os.remove(_probe)
+    OUTPUT_3D_DIR = _LOCAL_3D_DIR
+except OSError:
+    OUTPUT_3D_DIR = os.path.join(tempfile.gettempdir(), "gameforge_generated_3d")
+    os.makedirs(OUTPUT_3D_DIR, exist_ok=True)
 
 
 # ---------------------------------------------------------------------------
