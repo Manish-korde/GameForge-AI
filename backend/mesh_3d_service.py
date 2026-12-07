@@ -447,8 +447,9 @@ def _part_barrel_staves() -> trimesh.Trimesh:
 
 
 def _part_barrel_hoops() -> trimesh.Trimesh:
-    h1 = _lathe_profile([(0.398, 0.22), (0.405, 0.26), (0.398, 0.30)], sections=32)
-    h2 = _lathe_profile([(0.398, -0.30), (0.405, -0.26), (0.398, -0.22)], sections=32)
+    # Closed solid rectangular-ring cross-section so normals face outward and protrude clearly outside staves
+    h1 = _lathe_profile([(0.35, 0.22), (0.415, 0.22), (0.422, 0.26), (0.415, 0.30), (0.35, 0.30), (0.35, 0.22)], sections=32)
+    h2 = _lathe_profile([(0.35, -0.30), (0.415, -0.30), (0.422, -0.26), (0.415, -0.22), (0.35, -0.22), (0.35, -0.30)], sections=32)
     return trimesh.util.concatenate([h1, h2])
 
 
@@ -958,16 +959,14 @@ PART_SYNONYMS = {
 
 COLOR_SYNONYMS = {
     "pink": "pink", "rose": "rose", "magenta": "pink",
-    "gold": "gold", "golden": "gold",
+    "gold": "gold", "golden": "gold", "brass": "brass", "platinum": "platinum",
     "silver": "silver", "chrome": "silver",
     "bronze": "bronze", "copper": "copper", "gunmetal": "gunmetal",
-    "black": "black", "dark": "black", "white": "white",
-    "red": {"colorize_stops": ["#3f0d12", "#dc2626", "#fca5a5"], "colorize_strength": 0.80},
-    "blue": {"colorize_stops": ["#172554", "#2563eb", "#93c5fd"], "colorize_strength": 0.80},
-    "green": {"colorize_stops": ["#064e3b", "#16a34a", "#86efac"], "colorize_strength": 0.80},
-    "purple": {"colorize_stops": ["#2e1065", "#7c3aed", "#ddd6fe"], "colorize_strength": 0.80},
-    "orange": {"colorize_stops": ["#431407", "#ea580c", "#fdba74"], "colorize_strength": 0.80},
-    "yellow": {"colorize_stops": ["#422006", "#eab308", "#fef08a"], "colorize_strength": 0.80},
+    "black": "black", "dark": "black", "white": "white", "ivory": "white",
+    "red": "red", "crimson": "crimson", "blue": "blue", "cobalt": "cobalt",
+    "green": "green", "emerald": "emerald", "teal": "teal", "cyan": "cyan",
+    "purple": "purple", "violet": "purple", "orange": "orange", "amber": "orange",
+    "yellow": "yellow",
 }
 
 

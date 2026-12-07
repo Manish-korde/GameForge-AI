@@ -670,15 +670,15 @@ export default function Studio3D() {
 
                     {/* P1 Surface Sliders */}
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, fontSize: 10, color: '#94a3b8' }}>
-                      <label>
+                      <label title="Surface relief height: 0 = flat, 0.3 = subtle grain, 1.0 = deep bump">
                         Bump ({bumpScale.toFixed(2)})
                         <input type="range" min="0" max="1" step="0.05" value={bumpScale} onChange={(e) => setBumpScale(Number(e.target.value))} style={{ width: '100%' }} />
                       </label>
-                      <label>
+                      <label title="Matte vs shiny: 0.05 = mirror glossy, 0.45 = brushed metal, 0.85 = matte stone/wood">
                         Rough ({roughnessVal.toFixed(2)})
                         <input type="range" min="0.05" max="1" step="0.05" value={roughnessVal} onChange={(e) => setRoughnessVal(Number(e.target.value))} style={{ width: '100%' }} />
                       </label>
-                      <label>
+                      <label title="0 = non-metal (wood/stone/cloth), 1 = bare metal reflections">
                         Metal ({metallicVal.toFixed(1)})
                         <input type="range" min="0" max="1" step="0.1" value={metallicVal} onChange={(e) => setMetallicVal(Number(e.target.value))} style={{ width: '100%' }} />
                       </label>
