@@ -229,10 +229,10 @@ export default function VAEStudio() {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.85rem" }}>
           <div>
             <h3 style={{ margin: "0 0 2px 0", fontSize: 15, fontWeight: 700, color: "#f8fafc" }}>
-              Authentic Alucard Dataset Characters ({sprites.length} In-Distribution 128×128 Sprites)
+              Front-Facing Alucard Dataset Characters ({sprites.length} Curated 128×128 Sprites)
             </h3>
             <p style={{ margin: 0, fontSize: 12, color: "#94a3b8" }}>
-              Select any 128×128 Alucard dataset character sprite to project into the 256-D latent manifold for similarity matching, variations, SLERP morphing, or reconstruction.
+              Select any front-facing Alucard character or weapon-wielding character sprite to project into the 256-D latent manifold for similarity matching, variations, SLERP morphing, or reconstruction.
             </p>
           </div>
           <div style={{ fontSize: 12, color: "#a5b4fc", background: "rgba(99, 102, 241, 0.15)", padding: "3px 8px", borderRadius: 6 }}>

@@ -713,19 +713,34 @@ def get_frontfacing_manifest():
 
 @app.get("/alucard_samples_manifest")
 def get_alucard_samples_manifest():
-    """Returns authentic 128x128 Alucard dataset samples for VAE & Similarity benchmarks."""
+    """Returns authentic 128x128 front-facing Alucard dataset samples for VAE & Similarity benchmarks."""
+    manifest_file = os.path.join(samples_dir, "manifest.json")
+    manifest_by_file = {}
+    if os.path.exists(manifest_file):
+        try:
+            with open(manifest_file, "r", encoding="utf-8") as mf:
+                for entry in json.load(mf):
+                    fn = entry.get("filename")
+                    if fn:
+                        manifest_by_file[fn] = entry
+        except Exception:
+            manifest_by_file = {}
+
     result = []
     if os.path.exists(samples_dir):
         for i in range(35):
             fname = f"alucard_{i}.png"
             if os.path.exists(os.path.join(samples_dir, fname)):
-                cat_info = SAMPLE_CATEGORIES.get(i, {"category": "Character", "label": f"Alucard Sprite #{i + 1}"})
+                m_info = manifest_by_file.get(fname)
+                cat_info = SAMPLE_CATEGORIES.get(i, {"category": "Front Character", "label": f"Alucard Character #{i + 1}"})
+                raw_label = (m_info.get("label") if m_info else None) or cat_info.get("label", f"Character #{i + 1}")
+                clean_label = raw_label.replace(" (Character)", "")
                 result.append({
                     "id": i + 1,
-                    "label": cat_info.get("label", f"Sprite #{i + 1}"),
-                    "name": f"Alucard Sprite #{i + 1}",
+                    "label": clean_label,
+                    "name": f"{clean_label} #{i + 1}",
                     "filename": fname,
-                    "category": cat_info.get("category", "Dataset Sprite"),
+                    "category": "Front-Facing Character",
                     "url": f"/alucard_samples/{fname}"
                 })
     return result

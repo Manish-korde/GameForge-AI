@@ -397,8 +397,15 @@ def load_cdcgan_generator():
         
     _cdcgan_status = "Loading..."
     print(f"Loading Scaled cDCGAN v3 Generator from {CDCGAN_WEIGHTS_PATH}...")
-    cgen = build_scaled_cgenerator()
+    cgen = build_scaled_cgenerator(scale_factor=1.0)
     cgen.load_weights(CDCGAN_WEIGHTS_PATH)
+    # Per-class embedding scaling: preserve Knight (20x) while preventing mode-overlap on Orc/Ranger/Mage
+    emb_layer = cgen.get_layer("class_embedding")
+    emb_weights = emb_layer.get_weights()[0].copy()
+    for cid, c_scale in enumerate((20.0, 4.5, 3.0, 2.5)):
+        if cid < len(emb_weights):
+            emb_weights[cid] *= c_scale
+    emb_layer.set_weights([emb_weights])
     _cdcgan_generator = cgen
     _cdcgan_status = "Loaded (cDCGAN v3 20x Scale)"
     print("Scaled cDCGAN v3 Generator weights loaded successfully.")
@@ -497,7 +504,7 @@ def generate(
                 candidates_z.append(np.clip(base_latent + rand_perturb, -2.0, 2.0))
         else:
             for _ in range(n_candidates):
-                z = rng.normal(0, 1.0, size=(LATENT_DIM,)).astype(np.float32)
+                z = rng.normal(0, 0.80, size=(LATENT_DIM,)).astype(np.float32)
                 candidates_z.append(np.clip(z, -2.0, 2.0))
                 
         candidates_z = np.array(candidates_z, dtype=np.float32)
@@ -562,7 +569,7 @@ def generate(
                 raw_z.append(np.clip(base_latent + rand_perturb, -2.0, 2.0))
         else:
             for _ in range(n):
-                z = rng.normal(0, 1.0, size=(LATENT_DIM,)).astype(np.float32)
+                z = rng.normal(0, 0.80, size=(LATENT_DIM,)).astype(np.float32)
                 raw_z.append(np.clip(z, -2.0, 2.0))
                 
         raw_z = np.array(raw_z, dtype=np.float32)

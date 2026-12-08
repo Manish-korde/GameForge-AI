@@ -21,7 +21,6 @@ export default function ActionStudio() {
   const [statusInfo, setStatusInfo] = useState({ status: "Checking...", checkpoint_sha256: "" });
   
   // Controls
-  const [action, setAction] = useState("walk"); // 'idle' | 'walk'
   const [poseId, setPoseId] = useState(2); // Default to Walk F3 Apex
   const [steps, setSteps] = useState(50);
   const [seed, setSeed] = useState("42");
@@ -35,7 +34,7 @@ export default function ActionStudio() {
   const [resultSpriteB64, setResultSpriteB64] = useState(null);
   const [resultMetadata, setResultMetadata] = useState(null);
   const [walkCycleResult, setWalkCycleResult] = useState(null);
-  const [activeTab, setActiveTab] = useState("studio"); // 'studio' | 'cycle' | 'metrics'
+  const [activeTab, setActiveTab] = useState("studio"); // 'studio' | 'cycle'
   
   // Animation Flipbook (8-frame walk loop or 2-frame comparison)
   const [isAnimating, setIsAnimating] = useState(true);
@@ -136,12 +135,12 @@ export default function ActionStudio() {
       return;
     }
     setLoading(true);
-    setLoadingMsg(`Sampling single ${action.toUpperCase()} pose via 50-step reverse DDIM...`);
+    setLoadingMsg("Sampling walk pose via reverse DDIM...");
     setError(null);
     try {
       const res = await generateDiffusionPose({
-        action,
-        poseId: action === "idle" ? 0 : poseId,
+        action: "walk",
+        poseId,
         referenceB64: await ensureBase64(activeRefDisplayUrl),
         steps: parseInt(steps) || 50,
         seed: seed ? parseInt(seed) : null,
@@ -203,7 +202,7 @@ export default function ActionStudio() {
     if (!resultSpriteB64) return;
     const a = document.createElement("a");
     a.href = resultSpriteB64;
-    a.download = `gameforge_diffusion_${action}_pose_${resultMetadata?.pose_name?.replace(/[^a-zA-Z0-9]/g, '_') || 'pose'}.png`;
+    a.download = `gameforge_diffusion_walk_pose_${resultMetadata?.pose_name?.replace(/[^a-zA-Z0-9]/g, '_') || 'pose'}.png`;
     a.click();
   };
 
@@ -224,27 +223,27 @@ export default function ActionStudio() {
   };
 
   return (
-    <div style={{ padding: "1.25rem", maxWidth: 1080, margin: "0 auto", color: "#f1f5f9" }}>
+    <div style={{ padding: "1rem 1.25rem", maxWidth: 1020, margin: "0 auto", color: "#f1f5f9", overflowX: "hidden" }}>
       {/* Header Banner */}
       <div style={{
         background: "linear-gradient(135deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.95) 100%)",
         border: "1px solid rgba(148, 163, 184, 0.15)",
         borderRadius: 12,
-        padding: "1.25rem 1.4rem",
-        marginBottom: "1.25rem",
+        padding: "1rem 1.25rem",
+        marginBottom: "1rem",
         boxShadow: "0 8px 32px rgba(0, 0, 0, 0.35)",
         backdropFilter: "blur(12px)"
       }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", marginBottom: 6 }}>
-              <span style={{ fontSize: 30 }}>🏃</span>
-              <h2 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: "-0.5px" }}>
-                Multi-Pose Velocity Diffusion Studio (Module 4)
+            <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: 4 }}>
+              <span style={{ fontSize: 22 }}>🏃</span>
+              <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, letterSpacing: "-0.4px" }}>
+                Walk Animation Diffusion Studio
               </h2>
             </div>
-            <p style={{ color: "#94a3b8", margin: 0, fontSize: 14 }}>
-              From-scratch Action & Pose Conditioned U-Net (1.98M parameters) synthesizing Idle and full 8-frame Walk cycles from a single reference sprite.
+            <p style={{ color: "#94a3b8", margin: 0, fontSize: 13 }}>
+              Action &amp; Pose Conditioned U-Net (1.98M parameters) synthesizing 8-frame Walk animations from a single reference character.
             </p>
           </div>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
@@ -272,22 +271,21 @@ export default function ActionStudio() {
         </div>
 
         {/* Tab Navigation */}
-        <div style={{ display: "flex", gap: "0.75rem", marginTop: "1.25rem" }}>
+        <div style={{ display: "flex", gap: "0.6rem", marginTop: "0.9rem", flexWrap: "wrap" }}>
           <button
             onClick={() => setActiveTab("studio")}
             style={{
               background: activeTab === "studio" ? "#6366f1" : "rgba(51, 65, 85, 0.5)",
               color: "#fff",
               border: "none",
-              padding: "0.5rem 1.25rem",
+              padding: "0.45rem 1rem",
               borderRadius: 8,
-              fontSize: 14,
+              fontSize: 13,
               fontWeight: 600,
-              cursor: "pointer",
-              transition: "all 0.2s"
+              cursor: "pointer"
             }}
           >
-            🎯 Pose Generator
+            🎯 Walk Pose Generator
           </button>
           <button
             onClick={() => setActiveTab("cycle")}
@@ -295,47 +293,31 @@ export default function ActionStudio() {
               background: activeTab === "cycle" ? "#6366f1" : "rgba(51, 65, 85, 0.5)",
               color: "#fff",
               border: "none",
-              padding: "0.5rem 1.25rem",
+              padding: "0.45rem 1rem",
               borderRadius: 8,
-              fontSize: 14,
+              fontSize: 13,
               fontWeight: 600,
-              cursor: "pointer",
-              transition: "all 0.2s"
+              cursor: "pointer"
             }}
           >
             🎞️ 8-Frame Walk Cycle
-          </button>
-          <button
-            onClick={() => setActiveTab("metrics")}
-            style={{
-              background: activeTab === "metrics" ? "#6366f1" : "rgba(51, 65, 85, 0.5)",
-              color: "#fff",
-              border: "none",
-              padding: "0.5rem 1.25rem",
-              borderRadius: 8,
-              fontSize: 14,
-              fontWeight: 600,
-              cursor: "pointer",
-              transition: "all 0.2s"
-            }}
-          >
-            📊 Verified Metrics & Audit
           </button>
         </div>
       </div>
 
       {/* TAB 1: STUDIO */}
       {activeTab === "studio" && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1.1fr", gap: "1.25rem", alignItems: "start" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "1rem", alignItems: "start" }}>
           {/* Controls Column */}
           <div style={{
             background: "rgba(30, 41, 59, 0.6)",
             border: "1px solid rgba(148, 163, 184, 0.15)",
             borderRadius: 12,
-            padding: "1.15rem"
+            padding: "1rem",
+            minWidth: 0
           }}>
-            <h3 style={{ margin: "0 0 0.9rem 0", fontSize: 16, fontWeight: 600, color: "#e2e8f0" }}>
-              Reference &amp; Conditioning
+            <h3 style={{ margin: "0 0 0.85rem 0", fontSize: 15, fontWeight: 600, color: "#e2e8f0" }}>
+              Walk Animation Conditioning
             </h3>
 
             {/* Reference Character Dropdown */}
@@ -408,94 +390,34 @@ export default function ActionStudio() {
               </div>
             </div>
 
-            {/* Action Selection (Idle or Walk) */}
-            <div style={{ marginBottom: "1rem" }}>
-              <label style={{ display: "block", fontSize: 12, color: "#94a3b8", marginBottom: "0.4rem", fontWeight: 600 }}>
-                Action Class
+            {/* Walk Animation Pose Selection Dropdown */}
+            <div style={{ marginBottom: "0.9rem" }}>
+              <label style={{ display: "block", fontSize: 12, color: "#94a3b8", marginBottom: "0.35rem", fontWeight: 600 }}>
+                Walking Pose Frame (F1–F8)
               </label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
-                <button
-                  type="button"
-                  onClick={() => { setAction("idle"); setPoseId(0); }}
-                  style={{
-                    padding: "0.65rem",
-                    borderRadius: 8,
-                    border: action === "idle" ? "2px solid #6366f1" : "1px solid rgba(148, 163, 184, 0.2)",
-                    background: action === "idle" ? "rgba(99, 102, 241, 0.25)" : "rgba(15, 23, 42, 0.6)",
-                    color: action === "idle" ? "#a5b4fc" : "#94a3b8",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 8,
-                    fontSize: 13
-                  }}
-                >
-                  <span>🧍</span> Idle Stance
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAction("walk")}
-                  style={{
-                    padding: "0.65rem",
-                    borderRadius: 8,
-                    border: action === "walk" ? "2px solid #10b981" : "1px solid rgba(148, 163, 184, 0.2)",
-                    background: action === "walk" ? "rgba(16, 185, 129, 0.25)" : "rgba(15, 23, 42, 0.6)",
-                    color: action === "walk" ? "#6ee7b7" : "#94a3b8",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 8,
-                    fontSize: 13
-                  }}
-                >
-                  <span>🏃</span> South Walk
-                </button>
+              <select
+                value={poseId}
+                onChange={(e) => setPoseId(Number(e.target.value))}
+                style={{
+                  width: "100%",
+                  padding: "0.5rem 0.65rem",
+                  borderRadius: 8,
+                  border: "1px solid rgba(148, 163, 184, 0.25)",
+                  background: "rgba(15, 23, 42, 0.85)",
+                  color: "#f1f5f9",
+                  fontSize: 13
+                }}
+              >
+                {POSE_OPTIONS_WALK.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+              <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 4 }}>
+                {POSE_OPTIONS_WALK.find((p) => p.id === poseId)?.desc}
               </div>
             </div>
-
-            {/* Pose Selection Dropdown */}
-            {action === "walk" ? (
-              <div style={{ marginBottom: "1rem" }}>
-                <label style={{ display: "block", fontSize: 12, color: "#94a3b8", marginBottom: "0.4rem", fontWeight: 600 }}>
-                  Walking Pose Frame (F1–F8)
-                </label>
-                <select
-                  value={poseId}
-                  onChange={(e) => setPoseId(Number(e.target.value))}
-                  style={{
-                    width: "100%",
-                    padding: "0.55rem 0.7rem",
-                    borderRadius: 8,
-                    border: "1px solid rgba(148, 163, 184, 0.25)",
-                    background: "rgba(15, 23, 42, 0.85)",
-                    color: "#f1f5f9",
-                    fontSize: 13
-                  }}
-                >
-                  {POSE_OPTIONS_WALK.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}{(p.id === 2 || p.id === 6) ? " (APEX)" : ""}
-                    </option>
-                  ))}
-                </select>
-                <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 4 }}>
-                  {POSE_OPTIONS_WALK.find((p) => p.id === poseId)?.desc}
-                </div>
-              </div>
-            ) : (
-              <div style={{ marginBottom: "1rem" }}>
-                <label style={{ display: "block", fontSize: 12, color: "#94a3b8", marginBottom: "0.4rem", fontWeight: 600 }}>
-                  Pose Configuration
-                </label>
-                <div style={{ padding: "0.6rem 0.75rem", background: "rgba(15, 23, 42, 0.6)", borderRadius: 8, border: "1px solid rgba(148, 163, 184, 0.2)", fontSize: 12, color: "#cbd5e1" }}>
-                  Idle action uses <strong>Pose 0 (Neutral Standing Stance)</strong>.
-                </div>
-              </div>
-            )}
 
             {/* Inference Settings: Steps & Seed */}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.85rem", marginBottom: "1rem" }}>
@@ -573,7 +495,7 @@ export default function ActionStudio() {
                     {loadingMsg || "Generating sprite..."}
                   </>
                 ) : (
-                  <>⚡ Generate {action.toUpperCase()} Pose (DDIM)</>
+                  <>⚡ Generate Walk Pose</>
                 )}
               </button>
 
@@ -620,17 +542,18 @@ export default function ActionStudio() {
             background: "rgba(30, 41, 59, 0.6)",
             border: "1px solid rgba(148, 163, 184, 0.15)",
             borderRadius: 12,
-            padding: "1.15rem",
+            padding: "1rem",
             display: "flex",
-            flexDirection: "column"
+            flexDirection: "column",
+            minWidth: 0
           }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.9rem" }}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: "#e2e8f0" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.8rem" }}>
+              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: "#e2e8f0" }}>
                 Generated Output &amp; Comparison
               </h3>
               {resultMetadata && (
-                <span style={{ fontSize: 12, color: "#10b981", fontWeight: 600, background: "rgba(16, 185, 129, 0.15)", padding: "3px 8px", borderRadius: 12 }}>
-                  ⚡ Latency: {resultMetadata.latency_ms} ms
+                <span style={{ fontSize: 11, color: "#10b981", fontWeight: 600, background: "rgba(16, 185, 129, 0.15)", padding: "3px 8px", borderRadius: 12 }}>
+                  ⚡ {resultMetadata.latency_ms} ms
                 </span>
               )}
             </div>
@@ -639,21 +562,21 @@ export default function ActionStudio() {
             <div style={{
               display: "grid",
               gridTemplateColumns: "1fr 1fr",
-              gap: "1rem",
+              gap: "0.75rem",
               background: "rgba(15, 23, 42, 0.8)",
               border: "1px solid rgba(148, 163, 184, 0.1)",
               borderRadius: 10,
-              padding: "1rem",
-              marginBottom: "1rem"
+              padding: "0.85rem",
+              marginBottom: "0.85rem"
             }}>
               {/* Reference Sprite */}
               <div style={{ textAlign: "center" }}>
                 <span style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, display: "block", marginBottom: 6 }}>
-                  INPUT REFERENCE SPRITE (64×64)
+                  INPUT REFERENCE (64×64)
                 </span>
                 <div style={{
-                  width: 112,
-                  height: 112,
+                  width: 96,
+                  height: 96,
                   margin: "0 auto",
                   background: "radial-gradient(circle, rgba(51,65,85,0.4) 0%, rgba(15,23,42,0.8) 100%)",
                   borderRadius: 10,
@@ -666,10 +589,10 @@ export default function ActionStudio() {
                     <img
                       src={activeRefDisplayUrl}
                       alt="Reference"
-                      style={{ width: 80, height: 80, objectFit: "contain", imageRendering: "pixelated" }}
+                      style={{ width: 72, height: 72, objectFit: "contain", imageRendering: "pixelated" }}
                     />
                   ) : (
-                    <span style={{ color: "#64748b", fontSize: 12 }}>No Reference</span>
+                    <span style={{ color: "#64748b", fontSize: 11 }}>No Reference</span>
                   )}
                 </div>
               </div>
@@ -677,11 +600,11 @@ export default function ActionStudio() {
               {/* Generated Sprite */}
               <div style={{ textAlign: "center" }}>
                 <span style={{ fontSize: 11, color: "#6ee7b7", fontWeight: 600, display: "block", marginBottom: 6 }}>
-                  DIFFUSED {resultMetadata?.pose_name?.toUpperCase() || `${action.toUpperCase()} POSE`}
+                  {resultMetadata?.pose_name?.toUpperCase() || "WALK POSE OUTPUT"}
                 </span>
                 <div style={{
-                  width: 112,
-                  height: 112,
+                  width: 96,
+                  height: 96,
                   margin: "0 auto",
                   background: "radial-gradient(circle, rgba(99,102,241,0.15) 0%, rgba(15,23,42,0.8) 100%)",
                   borderRadius: 10,
@@ -694,10 +617,10 @@ export default function ActionStudio() {
                     <img
                       src={resultSpriteB64}
                       alt="Synthesized Action"
-                      style={{ width: 80, height: 80, objectFit: "contain", imageRendering: "pixelated" }}
+                      style={{ width: 72, height: 72, objectFit: "contain", imageRendering: "pixelated" }}
                     />
                   ) : (
-                    <span style={{ color: "#64748b", fontSize: 12 }}>Awaiting Generation</span>
+                    <span style={{ color: "#64748b", fontSize: 11 }}>Awaiting Generation</span>
                   )}
                 </div>
               </div>
@@ -902,7 +825,7 @@ export default function ActionStudio() {
                     <img
                       src={walkCycleResult.sprite_sheet_b64}
                       alt="Composite Sprite Sheet"
-                      style={{ height: 64, imageRendering: "pixelated", display: "block" }}
+                      style={{ width: "100%", maxWidth: 512, height: "auto", imageRendering: "pixelated", display: "block" }}
                     />
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#64748b", marginTop: 8 }}>
@@ -960,90 +883,6 @@ export default function ActionStudio() {
         </div>
       )}
 
-      {/* TAB 3: VERIFIED METRICS & AUDIT */}
-      {activeTab === "metrics" && (
-        <div style={{
-          background: "rgba(30, 41, 59, 0.6)",
-          border: "1px solid rgba(148, 163, 184, 0.15)",
-          borderRadius: 12,
-          padding: "1.75rem"
-        }}>
-          <h3 style={{ margin: "0 0 1rem 0", fontSize: 18, fontWeight: 700, color: "#e2e8f0" }}>
-            Multi-Pose Diffusion Validation &amp; Telemetry Matrix
-          </h3>
-          <p style={{ color: "#94a3b8", fontSize: 13, marginBottom: "1.5rem" }}>
-            Evaluated across 100% of the unseen validation cohort (40 unique character identities × 9 conditions × 16 deterministic seeds = 5,760 samples).
-          </p>
-
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, textAlign: "left", marginBottom: "2rem" }}>
-            <thead>
-              <tr style={{ borderBottom: "1px solid rgba(148, 163, 184, 0.2)", color: "#94a3b8" }}>
-                <th style={{ padding: "0.75rem" }}>Evaluation Criterion</th>
-                <th style={{ padding: "0.75rem" }}>Benchmark Target</th>
-                <th style={{ padding: "0.75rem" }}>Measured (40 Val Cohort)</th>
-                <th style={{ padding: "0.75rem" }}>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr style={{ borderBottom: "1px solid rgba(148, 163, 184, 0.1)" }}>
-                <td style={{ padding: "0.75rem" }}>Pure Gaussian DDIM Stability</td>
-                <td style={{ padding: "0.75rem" }}>100% Convergence</td>
-                <td style={{ padding: "0.75rem", color: "#6ee7b7", fontWeight: 600 }}>100% (5,760 / 5,760)</td>
-                <td style={{ padding: "0.75rem", color: "#10b981", fontWeight: 700 }}>MET</td>
-              </tr>
-              <tr style={{ borderBottom: "1px solid rgba(148, 163, 184, 0.1)" }}>
-                <td style={{ padding: "0.75rem" }}>Idle Stance IoU</td>
-                <td style={{ padding: "0.75rem" }}>≥ 0.850</td>
-                <td style={{ padding: "0.75rem", color: "#6ee7b7", fontWeight: 600 }}>1.0000</td>
-                <td style={{ padding: "0.75rem", color: "#10b981", fontWeight: 700 }}>EXCEEDED</td>
-              </tr>
-              <tr style={{ borderBottom: "1px solid rgba(148, 163, 184, 0.1)" }}>
-                <td style={{ padding: "0.75rem" }}>Walk Poses Silhouette IoU</td>
-                <td style={{ padding: "0.75rem" }}>≥ 0.820</td>
-                <td style={{ padding: "0.75rem", color: "#6ee7b7", fontWeight: 600 }}>0.9426 (Combined: 0.9490)</td>
-                <td style={{ padding: "0.75rem", color: "#10b981", fontWeight: 700 }}>EXCEEDED</td>
-              </tr>
-              <tr style={{ borderBottom: "1px solid rgba(148, 163, 184, 0.1)" }}>
-                <td style={{ padding: "0.75rem" }}>Identity Preservation PSNR</td>
-                <td style={{ padding: "0.75rem" }}>≥ 17.0 dB</td>
-                <td style={{ padding: "0.75rem", color: "#6ee7b7", fontWeight: 600 }}>22.20 dB</td>
-                <td style={{ padding: "0.75rem", color: "#10b981", fontWeight: 700 }}>EXCEEDED</td>
-              </tr>
-              <tr style={{ borderBottom: "1px solid rgba(148, 163, 184, 0.1)" }}>
-                <td style={{ padding: "0.75rem" }}>Identity Structural SSIM</td>
-                <td style={{ padding: "0.75rem" }}>≥ 0.850</td>
-                <td style={{ padding: "0.75rem", color: "#6ee7b7", fontWeight: 600 }}>0.8816</td>
-                <td style={{ padding: "0.75rem", color: "#10b981", fontWeight: 700 }}>MET</td>
-              </tr>
-              <tr style={{ borderBottom: "1px solid rgba(148, 163, 184, 0.1)" }}>
-                <td style={{ padding: "0.75rem" }}>Walk Left-Leg Stride Error</td>
-                <td style={{ padding: "0.75rem" }}>≤ 0.15 px</td>
-                <td style={{ padding: "0.75rem", color: "#fbbf24", fontWeight: 600 }}>0.1692 px</td>
-                <td style={{ padding: "0.75rem", color: "#fbbf24", fontWeight: 700 }}>MARGINAL</td>
-              </tr>
-              <tr style={{ borderBottom: "1px solid rgba(148, 163, 184, 0.1)" }}>
-                <td style={{ padding: "0.75rem" }}>Walk Right-Leg Stride Error</td>
-                <td style={{ padding: "0.75rem" }}>≤ 0.15 px</td>
-                <td style={{ padding: "0.75rem", color: "#fca5a5", fontWeight: 600 }}>0.2087 px (F7 Apex: 0.277 px)</td>
-                <td style={{ padding: "0.75rem", color: "#ef4444", fontWeight: 700 }}>FAILED / UNMET</td>
-              </tr>
-              <tr>
-                <td style={{ padding: "0.75rem" }}>Pose Differentiation Rate</td>
-                <td style={{ padding: "0.75rem" }}>Distinct configurations</td>
-                <td style={{ padding: "0.75rem", color: "#6ee7b7", fontWeight: 600 }}>83.75% Distinguishable</td>
-                <td style={{ padding: "0.75rem", color: "#10b981", fontWeight: 700 }}>MET</td>
-              </tr>
-            </tbody>
-          </table>
-
-          <div style={{ background: "rgba(15, 23, 42, 0.6)", padding: "1rem", borderRadius: 8, border: "1px solid rgba(148, 163, 184, 0.15)" }}>
-            <h4 style={{ margin: "0 0 6px 0", fontSize: 14, color: "#fca5a5" }}>Documented Limitation: F7 Right-Stride Compression</h4>
-            <p style={{ margin: 0, fontSize: 12, color: "#94a3b8", lineHeight: 1.5 }}>
-              On walk cycle frame F7 (right stride apex), the model demonstrates <strong>38.9% stride compression</strong> (-0.349 px vs -0.561 px ground truth) due to pre-training asymmetry in C2 (which had previously only seen left stride apex F3). This documented architectural limitation is tracked for future training iterations.
-            </p>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

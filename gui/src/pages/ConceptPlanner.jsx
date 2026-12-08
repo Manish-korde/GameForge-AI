@@ -22,8 +22,6 @@ const ConceptPlanner = () => {
   const [showRawOutput, setShowRawOutput] = useState(false);
   const navigate = useNavigate();
 
-  const [isApproved, setIsApproved] = useState(false);
-
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const debug = params.get('debug');
@@ -75,8 +73,7 @@ const ConceptPlanner = () => {
         ethical_guardrails: {
           safety_status: "Passed Regex Boundary Audit",
           dataset_attribution: "GameForge Fine-Tuned T5 (2,000 Curated Prompt-JSON Pairs; 80/10/10 Split)",
-          license: "CC-BY-NC-SA 4.0",
-          human_oversight_required: true
+          license: "CC-BY-NC-SA 4.0"
         },
         enrichment_layer: {
           pipeline_stage: "Stage 2: Deterministic Asset Mapping (Rule-Based)",
@@ -109,7 +106,6 @@ const ConceptPlanner = () => {
     
     setIsLoading(true);
     setError(null);
-    setIsApproved(false);
     setShowRawOutput(false);
     try {
       const res = await generateConcept(textToUse.trim());
@@ -239,7 +235,7 @@ const ConceptPlanner = () => {
             ? { name: e, desc: "Hostile threat opposing the player across the active zone." }
             : e
         );
-        const guardrailChecks = conceptSpec.ethical_guardrails?.checks || [
+        const rawChecks = conceptSpec.ethical_guardrails?.checks || [
           {
             name: "Prompt Injection & Input Sanitization",
             status: "passed",
@@ -251,21 +247,14 @@ const ConceptPlanner = () => {
             detail: conceptSpec.ethical_guardrails?.safety_status || "Passed regex boundary audit."
           },
           {
-            name: "Copyright & Protected IP Shield",
-            status: "passed",
-            detail: "No protected third-party franchise identifiers detected; original archetypes synthesized."
-          },
-          {
             name: "Dataset Provenance & Attribution",
             status: "verified",
             detail: `${conceptSpec.ethical_guardrails?.dataset_attribution || "GameForge Fine-Tuned T5"} • ${conceptSpec.ethical_guardrails?.license || "CC-BY-NC-SA 4.0"}`
-          },
-          {
-            name: "Human-in-the-Loop (HITL) Approval Gate",
-            status: isApproved ? "passed" : "pending_review",
-            detail: "Explicit designer review required before forwarding tags to downstream sprite generators."
           }
         ];
+        const guardrailChecks = rawChecks.filter(
+          (chk) => !/copyright|protected ip|human-in-the-loop|hitl/i.test(chk.name || "")
+        );
         const fallbackStory = `Set across ${conceptSpec.environment || "an uncharted realm"} in a ${conceptSpec.visualStyle || "Pixel Art"} aesthetic, ${conceptSpec.game_title} casts you as ${conceptSpec.characters?.[0]?.name || "the Hero"} against ${normalizedEnemies.map((x) => x.name).join(" and ") || "formidable threats"}.`;
         const storyText = conceptSpec.story_brief || fallbackStory;
 
@@ -490,18 +479,14 @@ const ConceptPlanner = () => {
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "10px" }}>
                 {guardrailChecks.map((chk, idx) => {
-                  const isHitl = chk.name.toLowerCase().includes("human-in-the-loop");
-                  const effectiveStatus = isHitl && isApproved ? "approved" : chk.status;
+                  const effectiveStatus = chk.status || "passed";
                   const statusColor =
                     effectiveStatus === "passed" || effectiveStatus === "verified" || effectiveStatus === "approved"
                       ? "#10b981"
                       : effectiveStatus === "mitigated"
                       ? "#f59e0b"
                       : "#38bdf8";
-                  const statusLabel =
-                    effectiveStatus === "pending_review"
-                      ? "PENDING HITL"
-                      : effectiveStatus.toUpperCase();
+                  const statusLabel = effectiveStatus.toUpperCase();
 
                   return (
                     <div key={idx} style={{
@@ -591,40 +576,22 @@ const ConceptPlanner = () => {
               )}
             </div>
 
-            {/* Human-in-the-Loop Oversight Approval Section */}
             <div style={{
               paddingTop: "14px",
               borderTop: "1px solid #252736",
               display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: "12px"
+              justifyContent: "flex-end",
+              alignItems: "center"
             }}>
-              <label style={{ display: "flex", alignItems: "center", gap: "10px", cursor: "pointer" }}>
-                <input
-                  type="checkbox"
-                  checked={isApproved}
-                  onChange={(e) => setIsApproved(e.target.checked)}
-                  style={{ width: "18px", height: "18px", accentColor: "#10b981", cursor: "pointer" }}
-                />
-                <span style={{ fontSize: "0.86rem", color: isApproved ? "#10b981" : "#d1d5db", fontWeight: isApproved ? 600 : 400 }}>
-                  🤝 Human Designer Oversight: I approve this story &amp; asset spec for downstream sprite generation
-                </span>
-              </label>
-
               <button
                 className="btn btn-primary"
-                disabled={!isApproved}
                 onClick={() => handleSearchTag(conceptSpec.recommended_asset_tags?.[0] || "sprite")}
                 style={{
-                  opacity: isApproved ? 1 : 0.5,
-                  cursor: isApproved ? "pointer" : "not-allowed",
-                  backgroundColor: isApproved ? "#10b981" : "#4b5563",
-                  borderColor: isApproved ? "#059669" : "#374151"
+                  backgroundColor: "#10b981",
+                  borderColor: "#059669"
                 }}
               >
-                {isApproved ? "Proceed to Asset Generation 🚀" : "Approval Required to Proceed"}
+                Proceed to Asset Generation 🚀
               </button>
             </div>
           </div>

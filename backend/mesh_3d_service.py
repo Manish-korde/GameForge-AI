@@ -222,46 +222,97 @@ def _extrude_2d_profile(pts_2d: List[Tuple[float, float]], depth: float) -> trim
 # Connected Y-Up Prop Builders
 # ---------------------------------------------------------------------------
 
+def _curved_dagger_blade() -> trimesh.Trimesh:
+    """Swept curved jambiya/assassin dagger blade (distinct silhouette from straight sword)."""
+    rings = []
+    n_rings = 16
+    for i in range(n_rings):
+        t = i / (n_rings - 1)
+        y = -0.02 + t * 0.50  # y from -0.02 to 0.48
+        cx = 0.072 * float(np.sin(np.pi * (t ** 0.85)))
+        hw = (0.044 * (1.0 - t) + 0.004 * t) * (1.0 if t < 0.75 else (1.0 - 0.55 * ((t - 0.75) / 0.25) ** 2))
+        hz = 0.015 * (1.0 - 0.82 * t)
+        rings.append([
+            [cx, y, hz],
+            [cx + hw, y, 0.0],
+            [cx, y, -hz],
+            [cx - hw * 0.65, y, 0.0],
+        ])
+
+    verts = [v for r in rings for v in r]
+    faces = []
+    for i in range(n_rings - 1):
+        b0 = i * 4
+        b1 = (i + 1) * 4
+        for j in range(4):
+            jn = (j + 1) % 4
+            faces.append([b0 + j, b0 + jn, b1 + jn])
+            faces.append([b0 + j, b1 + jn, b1 + j])
+
+    bot_c = len(verts)
+    verts.append([0.0, -0.02, 0.0])
+    for j in range(4):
+        jn = (j + 1) % 4
+        faces.append([bot_c, jn, j])
+
+    tip_c = len(verts)
+    verts.append([0.0, 0.505, 0.0])
+    top_b = (n_rings - 1) * 4
+    for j in range(4):
+        jn = (j + 1) % 4
+        faces.append([tip_c, top_b + j, top_b + jn])
+
+    mesh = trimesh.Trimesh(vertices=np.array(verts, dtype=np.float64), faces=np.array(faces, dtype=np.int64), process=True)
+    trimesh.repair.fix_normals(mesh)
+    return mesh
+
+
 def _part_sword_blade() -> trimesh.Trimesh:
-    return _diamond_blade(y_start=-0.02, y_end=0.90, base_w=0.115, tip_w=0.014, thick=0.036)
+    blade = _diamond_blade(y_start=-0.02, y_end=1.18, base_w=0.145, tip_w=0.014, thick=0.042)
+    ricasso = _beveled_box([0.115, 0.14, 0.048], bevel=0.008)
+    ricasso.apply_translation([0.0, 0.05, 0.0])
+    return trimesh.util.concatenate([blade, ricasso])
 
 
 def _part_sword_guard() -> trimesh.Trimesh:
-    return _curved_crossguard(width=0.40, height=0.055, depth=0.085, curve_y=0.038)
+    guard = _curved_crossguard(width=0.50, height=0.052, depth=0.088, curve_y=0.058)
+    cap_l = _beveled_box([0.045, 0.072, 0.095], bevel=0.010)
+    cap_l.apply_translation([-0.25, 0.055, 0.0])
+    cap_r = cap_l.copy()
+    cap_r.apply_translation([0.50, 0.0, 0.0])
+    return trimesh.util.concatenate([guard, cap_l, cap_r])
 
 
 def _part_sword_grip() -> trimesh.Trimesh:
-    # Overlaps guard at y=-0.015 and pommel at y=-0.275
     return _lathe_profile([
-        (0.036, -0.015), (0.032, -0.06), (0.028, -0.145), (0.032, -0.23), (0.036, -0.275)
+        (0.038, -0.015), (0.033, -0.07), (0.027, -0.17), (0.031, -0.27), (0.037, -0.34)
     ], sections=32)
 
 
 def _part_sword_pommel() -> trimesh.Trimesh:
     return _lathe_profile([
-        (0.0, -0.265), (0.048, -0.28), (0.068, -0.325), (0.048, -0.37), (0.0, -0.385)
+        (0.0, -0.325), (0.045, -0.34), (0.076, -0.395), (0.070, -0.43), (0.035, -0.46), (0.0, -0.475)
     ], sections=32)
 
 
 def _part_dagger_blade() -> trimesh.Trimesh:
-    # Starts at y=-0.02 so it embeds cleanly into guard (no floating gap!)
-    return _diamond_blade(y_start=-0.02, y_end=0.52, base_w=0.085, tip_w=0.010, thick=0.028)
+    return _curved_dagger_blade()
 
 
 def _part_dagger_guard() -> trimesh.Trimesh:
-    return _curved_crossguard(width=0.25, height=0.046, depth=0.068, curve_y=0.028)
+    return _curved_crossguard(width=0.22, height=0.040, depth=0.062, curve_y=-0.030)
 
 
 def _part_dagger_grip() -> trimesh.Trimesh:
     return _lathe_profile([
-        (0.030, -0.015), (0.026, -0.06), (0.024, -0.12), (0.027, -0.18), (0.031, -0.225)
+        (0.032, -0.012), (0.025, -0.055), (0.029, -0.115), (0.023, -0.175), (0.030, -0.220)
     ], sections=32)
 
 
 def _part_dagger_pommel() -> trimesh.Trimesh:
     return _lathe_profile([
-        (0.0, -0.215), (0.040, -0.23), (0.054, -0.265), (0.036, -0.30), (0.0, -0.315)
-    ], sections=32)
+        (0.0, -0.210), (0.042, -0.225), (0.028, -0.265), (0.010, -0.320), (0.0, -0.345)
+    ], sections=24)
 
 
 def _part_axe_head() -> trimesh.Trimesh:
@@ -317,99 +368,114 @@ def _part_axe_binding() -> trimesh.Trimesh:
     ], sections=32)
 
 
-def _curved_shield_grid(w: float = 0.74, h: float = 0.94, thick: float = 0.04, curve_z: float = 0.14) -> trimesh.Trimesh:
-    """Heater-shield face curved smoothly in Z along X."""
-    nx, ny = 14, 14
-    xs = np.linspace(-w * 0.5, w * 0.5, nx)
-    ys = np.linspace(-h * 0.5, h * 0.5, ny)
-    verts, faces = [], []
+def _circular_shield_disc(radius: float = 0.50, thick: float = 0.044, curve_z: float = 0.11, n_rad: int = 8, n_ang: int = 40) -> trimesh.Trimesh:
+    """Watertight spherically domed circular shield board facing +Z."""
+    verts = [
+        [0.0, 0.0, curve_z + thick * 0.5],
+        [0.0, 0.0, curve_z - thick * 0.5],
+    ]
+    ring_start = []
+    for ir in range(1, n_rad + 1):
+        frac = ir / n_rad
+        r = radius * frac
+        z_curve = curve_z * (1.0 - frac * frac)
+        front_idx = len(verts)
+        for ia in range(n_ang):
+            ang = 2.0 * np.pi * ia / n_ang
+            verts.append([r * float(np.cos(ang)), r * float(np.sin(ang)), z_curve + thick * 0.5])
+        back_idx = len(verts)
+        for ia in range(n_ang):
+            ang = 2.0 * np.pi * ia / n_ang
+            verts.append([r * float(np.cos(ang)), r * float(np.sin(ang)), z_curve - thick * 0.5])
+        ring_start.append((front_idx, back_idx))
 
-    def _x_scale(y):
-        # Taper bottom half into a classic heater-shield point
-        if y >= 0.08:
-            return 1.0
-        t = (0.08 - y) / (h * 0.5 + 0.08)
-        return max(0.18, 1.0 - 0.82 * (t ** 1.4))
+    faces = []
+    f0, b0 = ring_start[0]
+    for ia in range(n_ang):
+        ian = (ia + 1) % n_ang
+        faces.append([0, f0 + ia, f0 + ian])
+        faces.append([1, b0 + ian, b0 + ia])
 
-    for side in (0.5 * thick, -0.5 * thick):
-        for y in ys:
-            sx = _x_scale(y)
-            for x in xs:
-                xx = x * sx
-                zz = -curve_z * (xx / (w * 0.5)) ** 2 + side
-                verts.append([xx, float(y), float(zz)])
+    for k in range(len(ring_start) - 1):
+        fi, bi = ring_start[k]
+        fo, bo = ring_start[k + 1]
+        for ia in range(n_ang):
+            ian = (ia + 1) % n_ang
+            faces.append([fi + ia, fo + ia, fo + ian])
+            faces.append([fi + ia, fo + ian, fi + ian])
+            faces.append([bi + ia, bo + ian, bo + ia])
+            faces.append([bi + ia, bi + ian, bo + ian])
 
-    stride = nx * ny
-    for j in range(ny - 1):
-        for i in range(nx - 1):
-            a = j * nx + i
-            b = a + 1
-            c = a + nx
-            d = c + 1
-            faces.append([a, b, d]); faces.append([a, d, c])
-            faces.append([stride + a, stride + d, stride + b]); faces.append([stride + a, stride + c, stride + d])
-    # Stitch outer boundary
-    for i in range(nx - 1):
-        faces.append([i, stride + i, stride + i + 1]); faces.append([i, stride + i + 1, i + 1])
-        top = (ny - 1) * nx + i
-        faces.append([top, top + 1, stride + top + 1]); faces.append([top, stride + top + 1, stride + top])
-    for j in range(ny - 1):
-        l0, l1 = j * nx, (j + 1) * nx
-        faces.append([l0, l1, stride + l1]); faces.append([l0, stride + l1, stride + l0])
-        r0, r1 = l0 + nx - 1, l1 + nx - 1
-        faces.append([r0, stride + r1, r1]); faces.append([r0, stride + r0, stride + r1])
+    fl, bl = ring_start[-1]
+    for ia in range(n_ang):
+        ian = (ia + 1) % n_ang
+        faces.append([fl + ia, bl + ia, bl + ian])
+        faces.append([fl + ia, bl + ian, fl + ian])
 
-    mesh = trimesh.Trimesh(vertices=np.array(verts, dtype=np.float32), faces=np.array(faces, dtype=np.int64), process=True)
-    mesh.fix_normals()
+    mesh = trimesh.Trimesh(vertices=np.array(verts, dtype=np.float64), faces=np.array(faces, dtype=np.int64), process=True)
+    trimesh.repair.fix_normals(mesh)
     return mesh
 
 
 def _part_shield_board() -> trimesh.Trimesh:
-    return _curved_shield_grid(w=0.72, h=0.92, thick=0.042, curve_z=0.14)
+    return _circular_shield_disc(radius=0.50, thick=0.044, curve_z=0.11, n_rad=8, n_ang=40)
 
 
 def _part_shield_rim() -> trimesh.Trimesh:
-    """Hollow curved heater-shield border frame so both front & back of wooden board stay visible."""
-    # Heater-shield outer perimeter (CCW in X-Y)
-    outer_pts = [
-        (-0.38, 0.48), (-0.19, 0.48), (0.0, 0.48), (0.19, 0.48), (0.38, 0.48),
-        (0.38, 0.28), (0.38, 0.08), (0.33, -0.12), (0.23, -0.29), (0.11, -0.41),
-        (0.0, -0.49),
-        (-0.11, -0.41), (-0.23, -0.29), (-0.33, -0.12), (-0.38, 0.08), (-0.38, 0.28),
-    ]
-    n = len(outer_pts)
-    hz = 0.030  # slightly thicker than board (0.042 -> +/-0.021) so rim frames both sides
-    verts, faces = [], []
-    for ox, oy in outer_pts:
-        ix, iy = ox * 0.87, oy * 0.89
-        zo = -0.14 * (ox / 0.39) ** 2
-        zi = -0.14 * (ix / 0.39) ** 2
+    """Elden Ring style circular beveled iron rim band with 12 radial rivets."""
+    r_in, r_out = 0.455, 0.530
+    z_f, z_b = 0.050, -0.036
+    n_ang = 48
+    verts = []
+    for ia in range(n_ang):
+        ang = 2.0 * np.pi * ia / n_ang
+        c, s = float(np.cos(ang)), float(np.sin(ang))
         verts.extend([
-            [ix, iy, zi + hz],  # 0 front-inner
-            [ox, oy, zo + hz],  # 1 front-outer
-            [ox, oy, zo - hz],  # 2 back-outer
-            [ix, iy, zi - hz],  # 3 back-inner
+            [r_in * c, r_in * s, z_f],
+            [r_out * c, r_out * s, z_f * 0.72],
+            [r_out * c, r_out * s, z_b * 0.72],
+            [r_in * c, r_in * s, z_b],
         ])
-    for i in range(n):
-        j = (i + 1) % n
-        a, b = i * 4, j * 4
-        for k in range(4):
-            kn = (k + 1) % 4
-            faces.append([a + k, a + kn, b + kn])
-            faces.append([a + k, b + kn, b + k])
-    mesh = trimesh.Trimesh(vertices=np.array(verts, dtype=np.float32), faces=np.array(faces, dtype=np.int64), process=True)
-    mesh.fix_normals()
-    return mesh
+
+    faces = []
+    for ia in range(n_ang):
+        ian = (ia + 1) % n_ang
+        a, b = ia * 4, ian * 4
+        for j in range(4):
+            jn = (j + 1) % 4
+            faces.append([a + j, b + j, b + jn])
+            faces.append([a + j, b + jn, a + jn])
+
+    ring_mesh = trimesh.Trimesh(vertices=np.array(verts, dtype=np.float64), faces=np.array(faces, dtype=np.int64), process=True)
+    trimesh.repair.fix_normals(ring_mesh)
+
+    parts = [ring_mesh]
+    r_rivet = 0.492
+    for i in range(12):
+        ang = 2.0 * np.pi * i / 12
+        riv = trimesh.creation.icosphere(subdivisions=1, radius=0.017)
+        riv.apply_translation([r_rivet * float(np.cos(ang)), r_rivet * float(np.sin(ang)), 0.048])
+        parts.append(riv)
+    return trimesh.util.concatenate(parts)
 
 
 def _part_shield_boss() -> trimesh.Trimesh:
-    m = _lathe_profile([
-        (0.145, 0.0), (0.135, 0.025), (0.105, 0.065), (0.055, 0.095), (0.0, 0.105)
+    """Elden Ring style domed central shield umbo with center spike & 4 radial iron straps."""
+    umbo = _lathe_profile([
+        (0.175, 0.0), (0.175, 0.022), (0.135, 0.032), (0.120, 0.070),
+        (0.085, 0.112), (0.042, 0.134), (0.018, 0.165), (0.0, 0.190),
     ], sections=32)
-    # Rotate from +Y axis to +Z axis and seat into curved board
-    m.apply_transform(trimesh.transformations.rotation_matrix(np.pi * 0.5, [1, 0, 0]))
-    m.apply_translation([0.0, 0.02, 0.01])
-    return m
+    umbo.apply_transform(trimesh.transformations.rotation_matrix(np.pi * 0.5, [1, 0, 0]))
+    umbo.apply_translation([0.0, 0.0, 0.105])
+
+    parts = [umbo]
+    for ang_deg in (0.0, 90.0, 180.0, 270.0):
+        strap = _beveled_box([0.34, 0.044, 0.028], bevel=0.006)
+        strap.apply_transform(trimesh.transformations.rotation_matrix(np.radians(14.5), [0, 1, 0]))
+        strap.apply_translation([0.305, 0.0, 0.090])
+        strap.apply_transform(trimesh.transformations.rotation_matrix(np.radians(ang_deg), [0, 0, 1]))
+        parts.append(strap)
+    return trimesh.util.concatenate(parts)
 
 
 def _part_pistol_slide() -> trimesh.Trimesh:
@@ -554,33 +620,77 @@ def _part_rifle_furniture() -> trimesh.Trimesh:
 
 
 def _part_chest_body() -> trimesh.Trimesh:
-    m = _beveled_box([1.04, 0.48, 0.64], bevel=0.025)
-    m.apply_translation([0.0, -0.14, 0.0])
-    return m
+    """Realistic framed treasure chest lower body with stepped plinth skirt & top lip."""
+    core = _beveled_box([0.98, 0.44, 0.58], bevel=0.018)
+    core.apply_translation([0.0, -0.14, 0.0])
+
+    skirt = _beveled_box([1.05, 0.08, 0.64], bevel=0.014)
+    skirt.apply_translation([0.0, -0.34, 0.0])
+
+    lip = _beveled_box([1.05, 0.065, 0.64], bevel=0.012)
+    lip.apply_translation([0.0, 0.075, 0.0])
+
+    parts = [core, skirt, lip]
+    for sx in (-0.45, 0.45):
+        for sz in (-0.26, 0.26):
+            post = _beveled_box([0.105, 0.46, 0.10], bevel=0.012)
+            post.apply_translation([sx, -0.13, sz])
+            parts.append(post)
+    return trimesh.util.concatenate(parts)
 
 
 def _part_chest_lid() -> trimesh.Trimesh:
-    # 32-segment half-cylinder arch extruded along X, sitting cleanly on y=0.095
-    angles = np.linspace(0.0, np.pi, 17)
-    profile = [(0.315 * float(np.cos(a)), 0.315 * float(np.sin(a))) for a in angles]
-    m = _extrude_2d_profile(profile, depth=1.02)
-    m.apply_transform(trimesh.transformations.rotation_matrix(np.pi * 0.5, [0, 1, 0]))
-    m.apply_translation([0.0, 0.095, 0.0])
-    return m
+    """Vaulted barrel chest lid with raised wooden end-caps."""
+    angles = np.linspace(0.0, np.pi, 19)
+    profile = [(0.305 * float(np.cos(a)), 0.305 * float(np.sin(a))) for a in angles]
+    barrel = _extrude_2d_profile(profile, depth=1.00)
+    barrel.apply_transform(trimesh.transformations.rotation_matrix(np.pi * 0.5, [0, 1, 0]))
+    barrel.apply_translation([0.0, 0.095, 0.0])
+
+    cap_prof = [(0.325 * float(np.cos(a)), 0.325 * float(np.sin(a))) for a in angles]
+    cap_l = _extrude_2d_profile(cap_prof, depth=0.075)
+    cap_l.apply_transform(trimesh.transformations.rotation_matrix(np.pi * 0.5, [0, 1, 0]))
+    cap_l.apply_translation([-0.48, 0.095, 0.0])
+    cap_r = cap_l.copy()
+    cap_r.apply_translation([0.96, 0.0, 0.0])
+    return trimesh.util.concatenate([barrel, cap_l, cap_r])
 
 
-def _part_chest_bands() -> trimesh.Trimesh:
-    b1 = _beveled_box([0.09, 0.52, 0.67], bevel=0.012)
-    b1.apply_translation([-0.35, -0.12, 0.0])
-    b2 = b1.copy()
-    b2.apply_translation([0.70, 0.0, 0.0])
-    return trimesh.util.concatenate([b1, b2])
+def _part_chest_hardware() -> trimesh.Trimesh:
+    """Unified iron hardware: bold curved lid+body straps, front lock plate + clasp, and side handles."""
+    parts = []
+    angles = np.linspace(0.0, np.pi, 19)
+    outer_r, inner_r = 0.352, 0.295
+    arch_prof = (
+        [(outer_r * float(np.cos(a)), outer_r * float(np.sin(a))) for a in angles]
+        + [(inner_r * float(np.cos(a)), inner_r * float(np.sin(a))) for a in reversed(angles)]
+    )
+    for sx in (-0.28, 0.28):
+        arch = _extrude_2d_profile(arch_prof, depth=0.082)
+        arch.apply_transform(trimesh.transformations.rotation_matrix(np.pi * 0.5, [0, 1, 0]))
+        arch.apply_translation([sx, 0.095, 0.0])
+        parts.append(arch)
 
+        vert_f = _beveled_box([0.082, 0.50, 0.055], bevel=0.008)
+        vert_f.apply_translation([sx, -0.14, 0.325])
+        vert_b = vert_f.copy()
+        vert_b.apply_translation([0.0, 0.0, -0.650])
+        parts.extend([vert_f, vert_b])
 
-def _part_chest_lock() -> trimesh.Trimesh:
-    m = _beveled_box([0.14, 0.18, 0.07], bevel=0.014)
-    m.apply_translation([0.0, 0.08, 0.33])
-    return m
+    lock_plate = _beveled_box([0.18, 0.22, 0.055], bevel=0.010)
+    lock_plate.apply_translation([0.0, 0.04, 0.340])
+    hasp = _beveled_box([0.08, 0.14, 0.055], bevel=0.008)
+    hasp.apply_translation([0.0, 0.12, 0.365])
+    parts.extend([lock_plate, hasp])
+
+    for sx in (-0.525, 0.525):
+        plate = _beveled_box([0.055, 0.14, 0.17], bevel=0.008)
+        plate.apply_translation([sx, -0.10, 0.0])
+        bar = _beveled_box([0.065, 0.042, 0.15], bevel=0.008)
+        bar.apply_translation([sx + (0.032 if sx > 0 else -0.032), -0.15, 0.0])
+        parts.extend([plate, bar])
+
+    return trimesh.util.concatenate(parts)
 
 
 def _part_barrel_staves() -> trimesh.Trimesh:
@@ -601,36 +711,157 @@ def _part_barrel_lid() -> trimesh.Trimesh:
 
 
 def _part_crate_panels() -> trimesh.Trimesh:
-    return _beveled_box([0.86, 0.86, 0.86], bevel=0.025)
+    """Recessed inner wooden crate body with distinct plank slats on all 6 faces."""
+    core = _beveled_box([0.75, 0.75, 0.75], bevel=0.018)
+    parts = [core]
+    plank_offsets = (-0.26, -0.088, 0.088, 0.26)
+    for dy in plank_offsets:
+        pf = _beveled_box([0.74, 0.155, 0.032], bevel=0.006)
+        pf.apply_translation([0.0, dy, 0.382])
+        pb = pf.copy()
+        pb.apply_translation([0.0, 0.0, -0.764])
+        pl = _beveled_box([0.032, 0.155, 0.74], bevel=0.006)
+        pl.apply_translation([-0.382, dy, 0.0])
+        pr = pl.copy()
+        pr.apply_translation([0.764, 0.0, 0.0])
+        parts.extend([pf, pb, pl, pr])
+    for dz in plank_offsets:
+        pt = _beveled_box([0.74, 0.032, 0.155], bevel=0.006)
+        pt.apply_translation([0.0, 0.382, dz])
+        pbot = pt.copy()
+        pbot.apply_translation([0.0, -0.764, 0.0])
+        parts.extend([pt, pbot])
+    return trimesh.util.concatenate(parts)
 
 
-def _part_crate_braces() -> trimesh.Trimesh:
+def _part_crate_frame() -> trimesh.Trimesh:
+    """Heavy outer timber frame beams along all 12 cube edges plus diagonal side cross-battens."""
     parts = []
-    for sx in (-0.41, 0.41):
-        for sz in (-0.41, 0.41):
-            p = _beveled_box([0.09, 0.90, 0.09], bevel=0.012)
+    e = 0.415
+    t = 0.095
+    span = 0.91
+    for sx in (-e, e):
+        for sz in (-e, e):
+            p = _beveled_box([t, span, t], bevel=0.012)
             p.apply_translation([sx, 0.0, sz])
             parts.append(p)
+    for sy in (-e, e):
+        for sz in (-e, e):
+            p = _beveled_box([span, t, t], bevel=0.012)
+            p.apply_translation([0.0, sy, sz])
+            parts.append(p)
+    for sy in (-e, e):
+        for sx in (-e, e):
+            p = _beveled_box([t, t, span], bevel=0.012)
+            p.apply_translation([sx, sy, 0.0])
+            parts.append(p)
+    diag_len = 0.96
+    for sz in (-0.412, 0.412):
+        d = _beveled_box([diag_len, 0.082, 0.042], bevel=0.008)
+        d.apply_transform(trimesh.transformations.rotation_matrix(np.radians(45.0 if sz > 0 else -45.0), [0, 0, 1]))
+        d.apply_translation([0.0, 0.0, sz])
+        parts.append(d)
+    for sx in (-0.412, 0.412):
+        d = _beveled_box([0.042, 0.082, diag_len], bevel=0.008)
+        d.apply_transform(trimesh.transformations.rotation_matrix(np.radians(45.0 if sx > 0 else -45.0), [1, 0, 0]))
+        d.apply_translation([sx, 0.0, 0.0])
+        parts.append(d)
+    return trimesh.util.concatenate(parts)
+
+
+def _part_crate_brackets() -> trimesh.Trimesh:
+    """8 stamped steel 3-way corner L-brackets reinforcing the crate corners."""
+    parts = []
+    c = 0.445
+    for sx in (-1.0, 1.0):
+        for sy in (-1.0, 1.0):
+            for sz in (-1.0, 1.0):
+                px = _beveled_box([0.16, 0.075, 0.075], bevel=0.006)
+                px.apply_translation([sx * (c - 0.055), sy * c, sz * c])
+                py = _beveled_box([0.075, 0.16, 0.075], bevel=0.006)
+                py.apply_translation([sx * c, sy * (c - 0.055), sz * c])
+                pz = _beveled_box([0.075, 0.075, 0.16], bevel=0.006)
+                pz.apply_translation([sx * c, sy * c, sz * (c - 0.055)])
+                parts.extend([px, py, pz])
     return trimesh.util.concatenate(parts)
 
 
 def _part_pillar_base() -> trimesh.Trimesh:
-    m = _beveled_box([0.78, 0.22, 0.78], bevel=0.028)
-    m.apply_translation([0.0, -0.68, 0.0])
-    return m
+    """Classical stepped Attic column base: double square plinth + torus/scotia molding."""
+    plinth1 = _beveled_box([0.84, 0.14, 0.84], bevel=0.020)
+    plinth1.apply_translation([0.0, -1.08, 0.0])
+    plinth2 = _beveled_box([0.72, 0.09, 0.72], bevel=0.016)
+    plinth2.apply_translation([0.0, -0.97, 0.0])
+    molding = _lathe_profile([
+        (0.0, -0.94), (0.33, -0.94), (0.35, -0.90), (0.31, -0.87),
+        (0.26, -0.85), (0.30, -0.82), (0.25, -0.79), (0.0, -0.79),
+    ], sections=36)
+    return trimesh.util.concatenate([plinth1, plinth2, molding])
 
 
 def _part_pillar_shaft() -> trimesh.Trimesh:
-    # 32-segment classical entasis column overlapping base (-0.58) & capital (+0.58)
-    return _lathe_profile([
-        (0.0, -0.58), (0.30, -0.58), (0.28, -0.50), (0.26, -0.10), (0.25, 0.25), (0.23, 0.50), (0.27, 0.58), (0.0, 0.58)
-    ], sections=32)
+    """Tall classical 16-flute column shaft with graceful entasis taper."""
+    y_r = [
+        (-0.81, 0.250, 0.0),
+        (-0.75, 0.240, 0.0),
+        (-0.70, 0.236, 1.0),
+        (-0.35, 0.232, 1.0),
+        (0.05, 0.222, 1.0),
+        (0.45, 0.208, 1.0),
+        (0.71, 0.194, 1.0),
+        (0.76, 0.198, 0.0),
+        (0.82, 0.212, 0.0),
+    ]
+    n_sec = 64
+    n_flutes = 16
+    verts = []
+    ring_idx = []
+    for y, r_base, flute_amp in y_r:
+        r_start = len(verts)
+        for s in range(n_sec):
+            ang = 2.0 * np.pi * s / n_sec
+            groove = max(0.0, float(np.cos(n_flutes * ang)))
+            r = r_base * (1.0 - 0.065 * flute_amp * groove)
+            verts.append([r * float(np.cos(ang)), y, r * float(np.sin(ang))])
+        ring_idx.append(r_start)
+
+    faces = []
+    for i in range(len(y_r) - 1):
+        r0, r1 = ring_idx[i], ring_idx[i + 1]
+        for s in range(n_sec):
+            sn = (s + 1) % n_sec
+            faces.append([r0 + s, r0 + sn, r1 + sn])
+            faces.append([r0 + s, r1 + sn, r1 + s])
+
+    bot_c = len(verts)
+    verts.append([0.0, y_r[0][0], 0.0])
+    for s in range(n_sec):
+        sn = (s + 1) % n_sec
+        faces.append([bot_c, ring_idx[0] + sn, ring_idx[0] + s])
+
+    top_c = len(verts)
+    verts.append([0.0, y_r[-1][0], 0.0])
+    top_r = ring_idx[-1]
+    for s in range(n_sec):
+        sn = (s + 1) % n_sec
+        faces.append([top_c, top_r + s, top_r + sn])
+
+    mesh = trimesh.Trimesh(vertices=np.array(verts, dtype=np.float64), faces=np.array(faces, dtype=np.int64), process=True)
+    trimesh.repair.fix_normals(mesh)
+    return mesh
 
 
 def _part_pillar_capital() -> trimesh.Trimesh:
-    m = _beveled_box([0.78, 0.22, 0.78], bevel=0.028)
-    m.apply_translation([0.0, 0.68, 0.0])
-    return m
+    """Classical column capital: astragal neck ring, flared curved echinus, stepped abacus."""
+    echinus = _lathe_profile([
+        (0.0, 0.79), (0.215, 0.79), (0.245, 0.82), (0.215, 0.85),
+        (0.245, 0.88), (0.315, 0.93), (0.355, 0.97), (0.0, 0.97),
+    ], sections=36)
+    abacus1 = _beveled_box([0.74, 0.09, 0.74], bevel=0.016)
+    abacus1.apply_translation([0.0, 0.99, 0.0])
+    abacus2 = _beveled_box([0.86, 0.13, 0.86], bevel=0.020)
+    abacus2.apply_translation([0.0, 1.09, 0.0])
+    return trimesh.util.concatenate([echinus, abacus1, abacus2])
 
 
 def _part_floor_tile() -> trimesh.Trimesh:
@@ -657,8 +888,8 @@ PROP_TEMPLATES: Dict[str, Dict] = {
         },
     },
     "dagger": {
-        "name": "Combat Dagger",
-        "description": "Connected diamond blade, curved guard, 32-seg lathe grip & pommel",
+        "name": "Curved Combat Dagger",
+        "description": "Swept curved dagger blade, downturned bolster guard, waisted grip & spike pommel",
         "parts": {
             "blade": {"builder": _part_dagger_blade, "default_material": "steel", "uv_world_size": 0.35},
             "guard": {"builder": _part_dagger_guard, "default_material": "steel", "uv_world_size": 0.35},
@@ -676,8 +907,8 @@ PROP_TEMPLATES: Dict[str, Dict] = {
         },
     },
     "shield": {
-        "name": "Heraldic Shield",
-        "description": "Curved heater shield board, beveled rim, and 32-seg domed boss",
+        "name": "Circular Iron Shield",
+        "description": "Elden Ring style domed circular board, riveted iron rim & spiked boss",
         "parts": {
             "board": {"builder": _part_shield_board, "default_material": "wood", "uv_world_size": 0.65},
             "rim": {"builder": _part_shield_rim, "default_material": "steel", "uv_world_size": 0.45},
@@ -702,12 +933,11 @@ PROP_TEMPLATES: Dict[str, Dict] = {
     },
     "chest": {
         "name": "Treasure Chest",
-        "description": "Beveled chest body, arched lid, metal bands, and lock clasp",
+        "description": "Framed chest body, vaulted barrel lid, and unified iron straps/lock/rings",
         "parts": {
             "body": {"builder": _part_chest_body, "default_material": "wood", "uv_world_size": 0.65},
             "lid": {"builder": _part_chest_lid, "default_material": "wood", "uv_world_size": 0.65},
-            "bands": {"builder": _part_chest_bands, "default_material": "steel", "uv_world_size": 0.45},
-            "lock": {"builder": _part_chest_lock, "default_material": "steel", "uv_world_size": 0.35},
+            "hardware": {"builder": _part_chest_hardware, "default_material": "steel", "uv_world_size": 0.45},
         },
     },
     "barrel": {
@@ -721,15 +951,16 @@ PROP_TEMPLATES: Dict[str, Dict] = {
     },
     "crate": {
         "name": "Supply Crate",
-        "description": "Beveled crate panels and reinforced corner braces",
+        "description": "Plank-slatted crate core, cross-braced timber frame, and steel corner brackets",
         "parts": {
             "panels": {"builder": _part_crate_panels, "default_material": "wood", "uv_world_size": 0.65},
-            "braces": {"builder": _part_crate_braces, "default_material": "steel", "uv_world_size": 0.50},
+            "frame": {"builder": _part_crate_frame, "default_material": "wood", "uv_world_size": 0.60},
+            "brackets": {"builder": _part_crate_brackets, "default_material": "steel", "uv_world_size": 0.45},
         },
     },
     "pillar": {
-        "name": "Dungeon Pillar",
-        "description": "Beveled pedestal base, 32-seg entasis shaft, and capital",
+        "name": "Classical Fluted Pillar",
+        "description": "Stepped Attic pedestal base, 16-flute entasis shaft, and sculpted capital",
         "parts": {
             "base": {"builder": _part_pillar_base, "default_material": "stone", "uv_world_size": 0.85},
             "shaft": {"builder": _part_pillar_shaft, "default_material": "marble", "uv_world_size": 0.90},
@@ -1095,8 +1326,8 @@ PART_SYNONYMS = {
     "trigger": "frame",
     "receiver": "body", "mag": "body", "magazine": "body", "muzzle": "body",
     "stock": "furniture", "handguard": "furniture", "furniture": "furniture",
-    "lid": "lid", "top": "lid", "bands": "bands", "straps": "bands", "lock": "lock", "clasp": "lock",
-    "staves": "staves", "hoops": "hoops", "panels": "panels", "braces": "braces",
+    "lid": "lid", "top": "lid", "bands": "hardware", "straps": "hardware", "lock": "hardware", "clasp": "hardware", "hardware": "hardware",
+    "staves": "staves", "hoops": "hoops", "panels": "panels", "braces": "frame", "brackets": "brackets", "corners": "brackets",
     "base": "base", "shaft": "shaft", "column": "shaft", "capital": "capital", "tile": "tile", "floor": "tile", "wall": "tile",
 }
 

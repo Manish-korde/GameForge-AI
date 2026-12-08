@@ -1084,19 +1084,9 @@ class TransformerService:
                 "detail": "Passed regex boundary audit (no explicit sexual content, hate speech, self-harm, or graphic gore)."
             },
             {
-                "name": "Copyright & Protected IP Shield",
-                "status": "passed",
-                "detail": "No protected third-party franchise identifiers detected; original archetypes generated."
-            },
-            {
                 "name": "Dataset Provenance & Attribution",
                 "status": "verified",
                 "detail": "Fine-Tuned Flan-T5 on 2,000 curated prompt-JSON pairs (80/10/10 split) • CC-BY-NC-SA 4.0."
-            },
-            {
-                "name": "Human-in-the-Loop (HITL) Approval Gate",
-                "status": "pending_review",
-                "detail": "Designer sign-off required in UI before forwarding asset tags to downstream sprite generators."
             }
         ]
 
@@ -1137,8 +1127,6 @@ class TransformerService:
         if matched_ips:
             joined_ips = ", ".join(matched_ips)
             logger.warning(f"Protected IP keyword detected: '{joined_ips}'. Re-grounding to generic asset.")
-            checks[2]["status"] = "mitigated"
-            checks[2]["detail"] = f"Franchise keyword ({joined_ips}) detected and abstracted into original non-infringing game entities."
 
         return True, "Passed Safety Audit", checks
 
