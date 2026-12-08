@@ -110,13 +110,9 @@ export function AuthProvider({ children }) {
           <div style={{ textAlign: 'center', marginBottom: '1.25rem' }}>
             <div style={{ fontSize: 34, marginBottom: 6 }}>🎮</div>
             <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, letterSpacing: '0.5px' }}>GAMEFORGE AI</h1>
-            <p style={{ margin: '4px 0 0', fontSize: 12, color: '#94a3b8' }}>
-              Authenticated Access &amp; Role-Based Studio Authorization
+            <p style={{ margin: '6px 0 0', fontSize: 12, color: '#94a3b8' }}>
+              Sign in to access GameForge AI Studios
             </p>
-            <div style={{ marginTop: 10, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#34d399', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', borderRadius: 99, padding: '3px 10px' }}>
-              <span>🛡️</span>
-              <span>Scrypt Hash • HS256 JWT + HttpOnly Cookie • RBAC</span>
-            </div>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: '1rem', background: '#0f172a', padding: 4, borderRadius: 10, border: '1px solid #1e293b' }}>
@@ -216,7 +212,7 @@ export function AuthProvider({ children }) {
 
           <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid #1e293b' }}>
             <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 8, textAlign: 'center', fontWeight: 600 }}>
-              Quick Evaluator Access (Role-Based Accounts)
+              Quick Demo Sign-In
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <button
