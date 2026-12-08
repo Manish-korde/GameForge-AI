@@ -265,8 +265,44 @@ def _part_dagger_pommel() -> trimesh.Trimesh:
 
 
 def _part_axe_head() -> trimesh.Trimesh:
-    profile = [(-0.04, 0.20), (0.28, 0.10), (0.35, 0.32), (0.28, 0.54), (-0.04, 0.44)]
-    return _extrude_2d_profile(profile, depth=0.055)
+    """Flared battle-axe head tapering smoothly from socket collar to sharp curved blade edge."""
+    # Vertices: socket back (x=-0.03), mid bevel (x=0.22), sharp cutting edge (x=0.35)
+    # 3 rows (bottom, middle, top) across Z (+z, -z) for clean wedge bevel
+    ys_back = [0.22, 0.32, 0.42]
+    ys_mid = [0.14, 0.32, 0.50]
+    ys_edge = [0.09, 0.32, 0.55]
+    xs = [-0.03, 0.21, 0.35]
+    zs = [0.028, 0.018, 0.004]
+    y_grid = [ys_back, ys_mid, ys_edge]
+
+    verts = []
+    # Front (+Z) 3x3 grid: indices 0..8; Back (-Z) 3x3 grid: indices 9..17
+    for side in (1.0, -1.0):
+        for col in range(3):
+            for row in range(3):
+                verts.append([xs[col], y_grid[col][row], side * zs[col]])
+
+    faces = []
+    for col in range(2):
+        for row in range(2):
+            a = col * 3 + row
+            b = (col + 1) * 3 + row
+            c = (col + 1) * 3 + (row + 1)
+            d = col * 3 + (row + 1)
+            faces.append([a, b, c]); faces.append([a, c, d])
+            ba, bb, bc, bd = a + 9, b + 9, c + 9, d + 9
+            faces.append([ba, bc, bb]); faces.append([ba, bd, bc])
+
+    # Perimeter stitching (CCW outward)
+    perim = [0, 3, 6, 7, 8, 5, 2, 1]
+    for i in range(len(perim)):
+        u = perim[i]
+        v = perim[(i + 1) % len(perim)]
+        faces.append([u, u + 9, v + 9]); faces.append([u, v + 9, v])
+
+    mesh = trimesh.Trimesh(vertices=np.array(verts, dtype=np.float32), faces=np.array(faces, dtype=np.int64), process=True)
+    mesh.fix_normals()
+    return mesh
 
 
 def _part_axe_handle() -> trimesh.Trimesh:

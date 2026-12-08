@@ -35,6 +35,7 @@ export default function Studio3D() {
   const activeGroupRef = useRef(null);
   const boxHelperRef = useRef(null);
   const frameGroupsRef = useRef([]);
+  const loadTokenRef = useRef(0);
   const debugViewRef = useRef('lit');
   const autoRotateRef = useRef(false);
   const selectedPartRef = useRef('');
@@ -270,18 +271,37 @@ export default function Studio3D() {
     });
   }, [activeFrameIdx, mode]);
 
+  const disposeObject3D = (root) => {
+    if (!root) return;
+    root.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose?.();
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => {
+          ['map', 'normalMap', 'roughnessMap', 'metalnessMap'].forEach((k) => m?.[k]?.dispose?.());
+          m?.dispose?.();
+        });
+      }
+    });
+  };
+
   const clearModelsFromScene = () => {
     const scene = sceneRef.current;
     if (!scene) return;
     if (boxHelperRef.current) {
       scene.remove(boxHelperRef.current);
+      boxHelperRef.current.dispose?.();
       boxHelperRef.current = null;
     }
     if (activeGroupRef.current) {
       scene.remove(activeGroupRef.current);
+      disposeObject3D(activeGroupRef.current);
       activeGroupRef.current = null;
     }
-    frameGroupsRef.current.forEach((grp) => scene.remove(grp));
+    frameGroupsRef.current.forEach((grp) => {
+      scene.remove(grp);
+      disposeObject3D(grp);
+    });
     frameGroupsRef.current = [];
   };
 
@@ -311,12 +331,11 @@ export default function Studio3D() {
     setRoughnessVal(pObj.roughness ?? 0.65);
     setMetallicVal(pObj.metallic ?? 0.0);
     setBumpScale(pObj.bump_scale ?? 0.30);
-    if (pObj.color_edit) {
-      setColorEdit({ ...DEFAULT_COLOR_EDIT, ...pObj.color_edit });
-    }
+    setColorEdit(pObj.color_edit ? { ...DEFAULT_COLOR_EDIT, ...pObj.color_edit } : { ...DEFAULT_COLOR_EDIT });
   };
 
   const applyPropResult = async (data, pushUndo = false) => {
+    const token = ++loadTokenRef.current;
     if (pushUndo && propAsset) {
       setUndoStack((prev) => [...prev.slice(-9), propAsset]);
     }
@@ -329,10 +348,15 @@ export default function Studio3D() {
       setSelectedPart(nextPart);
       syncSlidersFromPart(data.parts.find((p) => p.part === nextPart));
     }
-    clearModelsFromScene();
     const loaded = await loadGlbIntoScene(data.glb_url, nextPart);
+    if (token !== loadTokenRef.current) {
+      disposeObject3D(loaded);
+      return;
+    }
+    clearModelsFromScene();
     sceneRef.current?.add(loaded);
     activeGroupRef.current = loaded;
+    applyDebugViewAndHighlight(loaded, nextPart, debugViewRef.current);
   };
 
   const handleBuildPreset = async (tplName = selectedTemplate) => {
@@ -447,9 +471,14 @@ export default function Studio3D() {
         reader.readAsDataURL(blob);
       });
       const data = await generate3DWalkCycle({ referenceB64: refB64, seed: walkSeed, steps: 50 });
+      const token = ++loadTokenRef.current;
       setWalkResult(data);
-      clearModelsFromScene();
       const loadedFrames = await Promise.all(data.frames.map((f) => loadGlbIntoScene(f.glb_url)));
+      if (token !== loadTokenRef.current) {
+        loadedFrames.forEach(disposeObject3D);
+        return;
+      }
+      clearModelsFromScene();
       loadedFrames.forEach((grp, idx) => {
         grp.visible = idx === 0;
         sceneRef.current?.add(grp);
@@ -737,14 +766,18 @@ export default function Studio3D() {
                           <input type="range" min="0.2" max="2.5" step="0.05" value={colorEdit.contrast} onChange={(e) => setColorEdit((c) => ({ ...c, contrast: Number(e.target.value) }))} style={{ width: '100%' }} />
                         </label>
                       </div>
-                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 10, color: '#94a3b8' }}>
-                        <span>Tint:</span>
-                        <input type="color" value={colorEdit.tint_hex} onChange={(e) => setColorEdit((c) => ({ ...c, tint_hex: e.target.value }))} style={{ width: 24, height: 20, padding: 0, border: 'none' }} />
-                        <input type="range" min="0" max="1" step="0.05" value={colorEdit.tint_strength} onChange={(e) => setColorEdit((c) => ({ ...c, tint_strength: Number(e.target.value) }))} style={{ flex: 1 }} />
-                        <span>Colorize:</span>
-                        <input type="color" value={colorEdit.colorize_stops?.[0] || '#1f2937'} onChange={(e) => setColorEdit((c) => ({ ...c, colorize_stops: [e.target.value, c.colorize_stops?.[1] || '#ec4899', c.colorize_stops?.[2] || '#fbcfe8'] }))} style={{ width: 20, height: 20, padding: 0, border: 'none' }} />
-                        <input type="color" value={colorEdit.colorize_stops?.[1] || '#ec4899'} onChange={(e) => setColorEdit((c) => ({ ...c, colorize_stops: [c.colorize_stops?.[0] || '#1f2937', e.target.value, c.colorize_stops?.[2] || '#fbcfe8'] }))} style={{ width: 20, height: 20, padding: 0, border: 'none' }} />
-                        <input type="range" min="0" max="1" step="0.05" value={colorEdit.colorize_strength} onChange={(e) => setColorEdit((c) => ({ ...c, colorize_strength: Number(e.target.value) }))} style={{ flex: 1 }} />
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 10, color: '#94a3b8' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+                          <span style={{ flexShrink: 0 }}>Tint:</span>
+                          <input type="color" value={colorEdit.tint_hex} onChange={(e) => setColorEdit((c) => ({ ...c, tint_hex: e.target.value }))} style={{ width: 22, height: 20, padding: 0, border: 'none', flexShrink: 0 }} />
+                          <input type="range" min="0" max="1" step="0.05" value={colorEdit.tint_strength} onChange={(e) => setColorEdit((c) => ({ ...c, tint_strength: Number(e.target.value) }))} style={{ flex: 1, minWidth: 0, width: '100%' }} />
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+                          <span style={{ flexShrink: 0 }}>Colorize:</span>
+                          <input type="color" value={colorEdit.colorize_stops?.[0] || '#1f2937'} onChange={(e) => setColorEdit((c) => ({ ...c, colorize_stops: [e.target.value, c.colorize_stops?.[1] || '#ec4899', c.colorize_stops?.[2] || '#fbcfe8'] }))} style={{ width: 18, height: 20, padding: 0, border: 'none', flexShrink: 0 }} />
+                          <input type="color" value={colorEdit.colorize_stops?.[1] || '#ec4899'} onChange={(e) => setColorEdit((c) => ({ ...c, colorize_stops: [c.colorize_stops?.[0] || '#1f2937', e.target.value, c.colorize_stops?.[2] || '#fbcfe8'] }))} style={{ width: 18, height: 20, padding: 0, border: 'none', flexShrink: 0 }} />
+                          <input type="range" min="0" max="1" step="0.05" value={colorEdit.colorize_strength} onChange={(e) => setColorEdit((c) => ({ ...c, colorize_strength: Number(e.target.value) }))} style={{ flex: 1, minWidth: 0, width: '100%' }} />
+                        </div>
                       </div>
                     </div>
 
