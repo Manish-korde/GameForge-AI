@@ -1,0 +1,282 @@
+[
+  {
+    "sample_id": 0,
+    "dataset_idx": 200032,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, colorful, small, warrior, armored character, front view",
+    "filename": "alucard_0.png",
+    "image_url": "/alucard_samples/alucard_0.png"
+  },
+  {
+    "sample_id": 1,
+    "dataset_idx": 200039,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, colorful, small, warrior, armored character, front view",
+    "filename": "alucard_1.png",
+    "image_url": "/alucard_samples/alucard_1.png"
+  },
+  {
+    "sample_id": 2,
+    "dataset_idx": 200044,
+    "label": "Character (Character)",
+    "text_prompt": "pixel art, gray, small, character, hero, adventurer, front view",
+    "filename": "alucard_2.png",
+    "image_url": "/alucard_samples/alucard_2.png"
+  },
+  {
+    "sample_id": 3,
+    "dataset_idx": 200062,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, gray, small, warrior, armored character, front view",
+    "filename": "alucard_3.png",
+    "image_url": "/alucard_samples/alucard_3.png"
+  },
+  {
+    "sample_id": 4,
+    "dataset_idx": 200069,
+    "label": "Character (Character)",
+    "text_prompt": "pixel art, gray, small, character, hero, adventurer, front view",
+    "filename": "alucard_4.png",
+    "image_url": "/alucard_samples/alucard_4.png"
+  },
+  {
+    "sample_id": 5,
+    "dataset_idx": 200075,
+    "label": "Character (Character)",
+    "text_prompt": "pixel art, gray, small, character, hero, adventurer, front view",
+    "filename": "alucard_5.png",
+    "image_url": "/alucard_samples/alucard_5.png"
+  },
+  {
+    "sample_id": 6,
+    "dataset_idx": 200087,
+    "label": "Character (Character)",
+    "text_prompt": "pixel art, gray, small, character, hero, adventurer, front view",
+    "filename": "alucard_6.png",
+    "image_url": "/alucard_samples/alucard_6.png"
+  },
+  {
+    "sample_id": 7,
+    "dataset_idx": 200095,
+    "label": "Character (Character)",
+    "text_prompt": "pixel art, colorful, small, character, hero, adventurer, front view",
+    "filename": "alucard_7.png",
+    "image_url": "/alucard_samples/alucard_7.png"
+  },
+  {
+    "sample_id": 8,
+    "dataset_idx": 200104,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, gray, small, warrior, armored character, front view",
+    "filename": "alucard_8.png",
+    "image_url": "/alucard_samples/alucard_8.png"
+  },
+  {
+    "sample_id": 9,
+    "dataset_idx": 200114,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, colorful, small, warrior, armored character, front view",
+    "filename": "alucard_9.png",
+    "image_url": "/alucard_samples/alucard_9.png"
+  },
+  {
+    "sample_id": 10,
+    "dataset_idx": 200118,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, gray, small, warrior, armored character, front view",
+    "filename": "alucard_10.png",
+    "image_url": "/alucard_samples/alucard_10.png"
+  },
+  {
+    "sample_id": 11,
+    "dataset_idx": 200125,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, colorful, small, warrior, armored character, front view",
+    "filename": "alucard_11.png",
+    "image_url": "/alucard_samples/alucard_11.png"
+  },
+  {
+    "sample_id": 12,
+    "dataset_idx": 200129,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, colorful, small, warrior, armored character, front view",
+    "filename": "alucard_12.png",
+    "image_url": "/alucard_samples/alucard_12.png"
+  },
+  {
+    "sample_id": 13,
+    "dataset_idx": 200145,
+    "label": "Mage (Character)",
+    "text_prompt": "pixel art, dark, small, wizard, mage, spellcaster, front view",
+    "filename": "alucard_13.png",
+    "image_url": "/alucard_samples/alucard_13.png"
+  },
+  {
+    "sample_id": 14,
+    "dataset_idx": 200149,
+    "label": "Character (Character)",
+    "text_prompt": "pixel art, colorful, small, character, hero, adventurer, front view",
+    "filename": "alucard_14.png",
+    "image_url": "/alucard_samples/alucard_14.png"
+  },
+  {
+    "sample_id": 15,
+    "dataset_idx": 200171,
+    "label": "Character (Character)",
+    "text_prompt": "pixel art, colorful, small, character, hero, adventurer, front view",
+    "filename": "alucard_15.png",
+    "image_url": "/alucard_samples/alucard_15.png"
+  },
+  {
+    "sample_id": 16,
+    "dataset_idx": 200179,
+    "label": "Character (Character)",
+    "text_prompt": "pixel art, gray, small, character, hero, adventurer, front view",
+    "filename": "alucard_16.png",
+    "image_url": "/alucard_samples/alucard_16.png"
+  },
+  {
+    "sample_id": 17,
+    "dataset_idx": 200192,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, colorful, small, warrior, armored character, front view",
+    "filename": "alucard_17.png",
+    "image_url": "/alucard_samples/alucard_17.png"
+  },
+  {
+    "sample_id": 18,
+    "dataset_idx": 200200,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, gray, small, warrior, armored character, front view",
+    "filename": "alucard_18.png",
+    "image_url": "/alucard_samples/alucard_18.png"
+  },
+  {
+    "sample_id": 19,
+    "dataset_idx": 200210,
+    "label": "Character (Character)",
+    "text_prompt": "pixel art, gray, small, character, hero, adventurer, front view",
+    "filename": "alucard_19.png",
+    "image_url": "/alucard_samples/alucard_19.png"
+  },
+  {
+    "sample_id": 20,
+    "dataset_idx": 200219,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, gray, small, warrior, armored character, front view",
+    "filename": "alucard_20.png",
+    "image_url": "/alucard_samples/alucard_20.png"
+  },
+  {
+    "sample_id": 21,
+    "dataset_idx": 200262,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, colorful, small, warrior, armored character, front view",
+    "filename": "alucard_21.png",
+    "image_url": "/alucard_samples/alucard_21.png"
+  },
+  {
+    "sample_id": 22,
+    "dataset_idx": 200267,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, gray, small, warrior, armored character, front view",
+    "filename": "alucard_22.png",
+    "image_url": "/alucard_samples/alucard_22.png"
+  },
+  {
+    "sample_id": 23,
+    "dataset_idx": 200280,
+    "label": "Character (Character)",
+    "text_prompt": "pixel art, colorful, small, character, hero, adventurer, front view",
+    "filename": "alucard_23.png",
+    "image_url": "/alucard_samples/alucard_23.png"
+  },
+  {
+    "sample_id": 24,
+    "dataset_idx": 200285,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, gray, small, warrior, armored character, front view",
+    "filename": "alucard_24.png",
+    "image_url": "/alucard_samples/alucard_24.png"
+  },
+  {
+    "sample_id": 25,
+    "dataset_idx": 200292,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, gray, small, warrior, armored character, front view",
+    "filename": "alucard_25.png",
+    "image_url": "/alucard_samples/alucard_25.png"
+  },
+  {
+    "sample_id": 26,
+    "dataset_idx": 200308,
+    "label": "Character (Character)",
+    "text_prompt": "pixel art, colorful, small, character, hero, adventurer, front view",
+    "filename": "alucard_26.png",
+    "image_url": "/alucard_samples/alucard_26.png"
+  },
+  {
+    "sample_id": 27,
+    "dataset_idx": 200316,
+    "label": "Character (Character)",
+    "text_prompt": "pixel art, colorful, small, character, hero, adventurer, front view",
+    "filename": "alucard_27.png",
+    "image_url": "/alucard_samples/alucard_27.png"
+  },
+  {
+    "sample_id": 28,
+    "dataset_idx": 200349,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, colorful, small, warrior, armored character, front view",
+    "filename": "alucard_28.png",
+    "image_url": "/alucard_samples/alucard_28.png"
+  },
+  {
+    "sample_id": 29,
+    "dataset_idx": 200361,
+    "label": "Character (Character)",
+    "text_prompt": "pixel art, colorful, small, character, hero, adventurer, front view",
+    "filename": "alucard_29.png",
+    "image_url": "/alucard_samples/alucard_29.png"
+  },
+  {
+    "sample_id": 30,
+    "dataset_idx": 200431,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, gray, medium-sized, warrior, armored character, front view",
+    "filename": "alucard_30.png",
+    "image_url": "/alucard_samples/alucard_30.png"
+  },
+  {
+    "sample_id": 31,
+    "dataset_idx": 200468,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, gray, small, warrior, armored character, front view",
+    "filename": "alucard_31.png",
+    "image_url": "/alucard_samples/alucard_31.png"
+  },
+  {
+    "sample_id": 32,
+    "dataset_idx": 200474,
+    "label": "Warrior (Character)",
+    "text_prompt": "pixel art, gray, medium-sized, warrior, armored character, front view",
+    "filename": "alucard_32.png",
+    "image_url": "/alucard_samples/alucard_32.png"
+  },
+  {
+    "sample_id": 33,
+    "dataset_idx": 200509,
+    "label": "Character (Character)",
+    "text_prompt": "pixel art, gray, small, character, hero, adventurer, front view",
+    "filename": "alucard_33.png",
+    "image_url": "/alucard_samples/alucard_33.png"
+  },
+  {
+    "sample_id": 34,
+    "dataset_idx": 200558,
+    "label": "Character (Character)",
+    "text_prompt": "pixel art, gray, small, character, hero, adventurer, front view",
+    "filename": "alucard_34.png",
+    "image_url": "/alucard_samples/alucard_34.png"
+  }
+]

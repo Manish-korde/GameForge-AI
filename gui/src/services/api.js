@@ -43,12 +43,12 @@ export const FRONT_FACING_CHARACTERS_25 = FRONT_FACING_SPRITES_25;
 
 const HUMAN_SPRITES = FRONT_FACING_SPRITES_25.map(c => c.url);
 
-export const ALUCARD_VAE_SPRITES = Array.from({ length: 25 }, (_, i) => ({
+export const ALUCARD_VAE_SPRITES = Array.from({ length: 35 }, (_, i) => ({
   id: i + 1,
-  label: `Alucard Sprite #${i + 1}`,
+  label: `Alucard Character #${i + 1}`,
   name: `Alucard #${i + 1}`,
-  category: "Dataset Sprite (128×128)",
-  url: `/alucard_samples/alucard_${i}.png`,
+  category: "Front-Facing Character",
+  url: `/alucard_samples/alucard_${i}.png?v=3`,
 }));
 
 export const fetchAlucardSamplesManifest = async () => {

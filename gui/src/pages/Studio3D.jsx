@@ -6,11 +6,9 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   BACKEND_URL,
-  FRONT_FACING_SPRITES_25,
   build3DProp,
   fetch3DTemplates,
   generate3DProp,
-  generate3DWalkCycle,
   texture3DPart,
 } from '../services/api';
 import './Pages.css';
@@ -34,13 +32,11 @@ export default function Studio3D() {
   const controlsRef = useRef(null);
   const activeGroupRef = useRef(null);
   const boxHelperRef = useRef(null);
-  const frameGroupsRef = useRef([]);
   const loadTokenRef = useRef(0);
   const debugViewRef = useRef('lit');
   const autoRotateRef = useRef(false);
   const selectedPartRef = useRef('');
 
-  const [mode, setMode] = useState('prop');
   const [templates, setTemplates] = useState({});
   const [materials, setMaterials] = useState([]);
   const [presets, setPresets] = useState({});
@@ -66,12 +62,6 @@ export default function Studio3D() {
 
   // P3 Color Editor (not GAN)
   const [colorEdit, setColorEdit] = useState({ ...DEFAULT_COLOR_EDIT });
-
-  const [selectedCharUrl, setSelectedCharUrl] = useState(FRONT_FACING_SPRITES_25[0].url);
-  const [walkSeed, setWalkSeed] = useState(42);
-  const [isPlaying, setIsPlaying] = useState(true);
-  const [activeFrameIdx, setActiveFrameIdx] = useState(0);
-  const [walkResult, setWalkResult] = useState(null);
 
   const [debugView, setDebugView] = useState('lit'); // 'lit' | 'albedo' | 'normal' | 'mr' | 'wireframe'
   const [autoRotate, setAutoRotate] = useState(false);
@@ -257,21 +247,6 @@ export default function Studio3D() {
     };
   }, []);
 
-  useEffect(() => {
-    if (mode !== 'walk3d' || !isPlaying || frameGroupsRef.current.length === 0) return;
-    const timer = setInterval(() => {
-      setActiveFrameIdx((prev) => (prev + 1) % frameGroupsRef.current.length);
-    }, 125);
-    return () => clearInterval(timer);
-  }, [mode, isPlaying, walkResult]);
-
-  useEffect(() => {
-    if (mode !== 'walk3d') return;
-    frameGroupsRef.current.forEach((grp, idx) => {
-      grp.visible = idx === activeFrameIdx;
-    });
-  }, [activeFrameIdx, mode]);
-
   const disposeObject3D = (root) => {
     if (!root) return;
     root.traverse((obj) => {
@@ -299,11 +274,6 @@ export default function Studio3D() {
       disposeObject3D(activeGroupRef.current);
       activeGroupRef.current = null;
     }
-    frameGroupsRef.current.forEach((grp) => {
-      scene.remove(grp);
-      disposeObject3D(grp);
-    });
-    frameGroupsRef.current = [];
   };
 
   const loadGlbIntoScene = (glbUrl, highlightPart = '') => {
@@ -460,40 +430,6 @@ export default function Studio3D() {
     await applyPropResult(prev, false);
   };
 
-  const handleGenerateWalk3D = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const fullUrl = selectedCharUrl.startsWith('http') ? selectedCharUrl : `${BACKEND_URL}${selectedCharUrl}`;
-      const blob = await (await fetch(fullUrl)).blob();
-      const refB64 = await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(reader.result);
-        reader.readAsDataURL(blob);
-      });
-      const data = await generate3DWalkCycle({ referenceB64: refB64, seed: walkSeed, steps: 50 });
-      const token = ++loadTokenRef.current;
-      setWalkResult(data);
-      const loadedFrames = await Promise.all(data.frames.map((f) => loadGlbIntoScene(f.glb_url)));
-      if (token !== loadTokenRef.current) {
-        loadedFrames.forEach(disposeObject3D);
-        return;
-      }
-      clearModelsFromScene();
-      loadedFrames.forEach((grp, idx) => {
-        grp.visible = idx === 0;
-        sceneRef.current?.add(grp);
-      });
-      frameGroupsRef.current = loadedFrames;
-      setActiveFrameIdx(0);
-      setIsPlaying(true);
-    } catch (err) {
-      setError(err.message || 'Failed to generate 3D walk cycle.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const setCameraPreset = (preset) => {
     const cam = cameraRef.current;
     const ctrl = controlsRef.current;
@@ -531,29 +467,13 @@ export default function Studio3D() {
           >
             {weightsMode === 'trained' ? 'AI Texture Model Ready' : 'Fallback Mode'}
           </span>
-          <button
-            className="chip"
-            onClick={() => setMode('prop')}
-            style={mode === 'prop' ? { background: 'rgba(99, 102, 241, 0.25)', color: '#fff', borderColor: '#6366f1' } : {}}
-          >
-            ⚔️ 3D Props
-          </button>
-          <button
-            className="chip"
-            onClick={() => setMode('walk3d')}
-            style={mode === 'walk3d' ? { background: 'rgba(99, 102, 241, 0.25)', color: '#fff', borderColor: '#6366f1' } : {}}
-          >
-            🏃 3D Walk Cycle
-          </button>
         </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '380px 1fr', gap: '1.15rem', alignItems: 'start' }}>
         {/* Left Controls */}
         <div className="card" style={{ padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '85vh', overflowY: 'auto' }}>
-          {mode === 'prop' ? (
-            <>
-              <form onSubmit={handlePromptGenerate} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <form onSubmit={handlePromptGenerate} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <label style={{ fontSize: 12, fontWeight: 600, color: '#cbd5e1' }}>Describe Your 3D Prop</label>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <input
@@ -855,40 +775,6 @@ export default function Studio3D() {
                   </div>
                 </>
               )}
-            </>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-              <div style={{ fontSize: 12, color: '#fbbf24', background: 'rgba(251, 191, 36, 0.1)', padding: '0.6rem', borderRadius: 6, border: '1px solid rgba(251, 191, 36, 0.3)' }}>
-                Experimental Try-Out: Lifts 8 Multi-Pose Diffusion walk frames into symmetric 2.5D relief meshes.
-              </div>
-              <select
-                value={selectedCharUrl}
-                onChange={(e) => setSelectedCharUrl(e.target.value)}
-                style={{ width: '100%', padding: '0.55rem', borderRadius: 6, background: '#0f172a', color: '#f8fafc', border: '1px solid #334155' }}
-              >
-                {FRONT_FACING_SPRITES_25.map((c) => (
-                  <option key={c.id} value={c.url}>{c.label}</option>
-                ))}
-              </select>
-              <input
-                type="number"
-                value={walkSeed}
-                onChange={(e) => setWalkSeed(e.target.value)}
-                style={{ width: '100%', padding: '0.55rem', borderRadius: 6, background: '#0f172a', color: '#f8fafc', border: '1px solid #334155' }}
-              />
-              <button type="button" className="btn-primary" disabled={loading} onClick={handleGenerateWalk3D}>
-                {loading ? 'Building 8-Frame 3D Pack...' : '🏃 Generate 3D Walk Cycle'}
-              </button>
-              {walkResult && (
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <button type="button" className="chip" onClick={() => setIsPlaying((p) => !p)}>
-                    {isPlaying ? '⏸ Pause (8 FPS)' : '▶ Play (8 FPS)'}
-                  </button>
-                  <span style={{ fontSize: 12, color: '#94a3b8' }}>Frame {activeFrameIdx + 1} / {walkResult.frame_count}</span>
-                </div>
-              )}
-            </div>
-          )}
 
           {error && (
             <div style={{ padding: '0.6rem', borderRadius: 6, background: 'rgba(239, 68, 68, 0.15)', color: '#fca5a5', fontSize: 12 }}>

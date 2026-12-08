@@ -749,7 +749,7 @@ def get_alucard_samples_manifest():
                     "name": f"{clean_label} #{i + 1}",
                     "filename": fname,
                     "category": "Front-Facing Character",
-                    "url": f"/alucard_samples/{fname}"
+                    "url": f"/alucard_samples/{fname}?v=3"
                 })
     return result
 
@@ -796,24 +796,25 @@ async def fetch_image_from_source(url_or_path: str = None, file: UploadFile = No
         content = await file.read()
         return Image.open(io.BytesIO(content)).convert("RGBA")
     if url_or_path:
-        if "frontfacing_25" in url_or_path:
-            filename = url_or_path.split("frontfacing_25/")[-1]
+        clean_path = url_or_path.split("?")[0]
+        if "frontfacing_25" in clean_path:
+            filename = clean_path.split("frontfacing_25/")[-1]
             local_file = os.path.join(frontfacing_dir, filename)
             if os.path.exists(local_file):
                 return Image.open(local_file).convert("RGBA")
-        if "characters_25" in url_or_path:
-            filename = url_or_path.split("characters_25/")[-1]
+        if "characters_25" in clean_path:
+            filename = clean_path.split("characters_25/")[-1]
             local_file = os.path.join(chars_dir, filename)
             if os.path.exists(local_file):
                 return Image.open(local_file).convert("RGBA")
-        if "alucard_samples" in url_or_path:
-            filename = url_or_path.split("alucard_samples/")[-1]
+        if "alucard_samples" in clean_path:
+            filename = clean_path.split("alucard_samples/")[-1]
             local_file = os.path.join(samples_dir, filename)
             if os.path.exists(local_file):
                 return Image.open(local_file).convert("RGBA")
-        if "alucard_dataset_image" in url_or_path:
+        if "alucard_dataset_image" in clean_path:
             try:
-                img_id = int(url_or_path.rstrip("/").split("/")[-1])
+                img_id = int(clean_path.rstrip("/").split("/")[-1])
                 png_bytes = fetch_dataset_sprite_bytes(img_id)
                 if png_bytes:
                     return Image.open(io.BytesIO(png_bytes)).convert("RGBA")

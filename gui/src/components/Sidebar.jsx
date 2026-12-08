@@ -35,7 +35,7 @@ export default function Sidebar() {
     },
     {
       name: "3D Studio",
-      desc: "AI-Textured Props & 3D Walk",
+      desc: "AI-Textured 3D Props",
       icon: "🧊",
       path: "/3d-studio"
     }
