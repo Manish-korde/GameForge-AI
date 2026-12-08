@@ -8,7 +8,6 @@ import {
   BACKEND_URL,
   build3DProp,
   fetch3DTemplates,
-  generate3DProp,
   getAuthToken,
   texture3DPart,
 } from '../services/api';
@@ -45,8 +44,6 @@ export default function Studio3D() {
   const [weightsMode, setWeightsMode] = useState('fallback');
   const [antiRepeatBlend, setAntiRepeatBlend] = useState(false);
 
-  const [prompt, setPrompt] = useState('steel sword with leather grip');
-  const [parsedChips, setParsedChips] = useState(null);
   const [selectedTemplate, setSelectedTemplate] = useState('sword');
   const [seed, setSeed] = useState(1337);
 
@@ -338,34 +335,12 @@ export default function Studio3D() {
   const handleBuildPreset = async (tplName = selectedTemplate) => {
     setLoading(true);
     setError('');
-    setParsedChips(null);
     try {
       const data = await build3DProp({ template: tplName, seed, antiRepeatBlend });
       setSelectedTemplate(data.template);
       await applyPropResult(data, false);
     } catch (err) {
       setError(err.message || 'Failed to build 3D prop.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handlePromptGenerate = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
-    try {
-      const data = await generate3DProp({ prompt, template: 'auto', seed, antiRepeatBlend });
-      setSelectedTemplate(data.template);
-      setParsedChips(data.parsed || null);
-      if (data.parsed?.color_edit) {
-        setColorEdit({ ...DEFAULT_COLOR_EDIT, ...data.parsed.color_edit });
-      } else {
-        setColorEdit({ ...DEFAULT_COLOR_EDIT });
-      }
-      await applyPropResult(data, false);
-    } catch (err) {
-      setError(err.message || 'Failed to generate 3D prop.');
     } finally {
       setLoading(false);
     }
@@ -455,7 +430,7 @@ export default function Studio3D() {
         <div>
           <h1>🧊 3D Asset Studio</h1>
           <p className="page-subtitle">
-            Describe a 3D game prop or pick a template, then click any part to apply AI-generated materials.
+            Select a 3D prop template, then click any part to apply AI-generated materials.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -478,33 +453,8 @@ export default function Studio3D() {
       <div style={{ display: 'grid', gridTemplateColumns: '380px 1fr', gap: '1.15rem', alignItems: 'start' }}>
         {/* Left Controls */}
         <div className="card" style={{ padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '85vh', overflowY: 'auto' }}>
-          <form onSubmit={handlePromptGenerate} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <label style={{ fontSize: 12, fontWeight: 600, color: '#cbd5e1' }}>Describe Your 3D Prop</label>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <input
-                    type="text"
-                    value={prompt}
-                    onChange={(e) => setPrompt(e.target.value)}
-                    placeholder="e.g. wooden ak47, golden shield, steel sword"
-                    style={{ flex: 1, minWidth: 0, padding: '0.45rem 0.65rem', borderRadius: 6, background: '#0f172a', color: '#f8fafc', border: '1px solid #334155', fontSize: 12 }}
-                  />
-                  <button type="submit" className="btn-primary" disabled={loading} style={{ padding: '0.45rem 0.85rem', fontSize: 12 }}>
-                    {loading ? '...' : 'Build'}
-                  </button>
-                </div>
-                {parsedChips && (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 11 }}>
-                    <span className="chip" style={{ padding: '2px 8px' }}>Prop: <strong>{parsedChips.template}</strong></span>
-                    <span className="chip" style={{ padding: '2px 8px' }}>Material: <strong>{parsedChips.primary_material}</strong></span>
-                    {parsedChips.color_name && (
-                      <span className="chip" style={{ padding: '2px 8px' }}>Colour: <strong>{parsedChips.color_name}</strong></span>
-                    )}
-                  </div>
-                )}
-              </form>
-
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8' }}>Or Choose a 3D Template</label>
+                <label style={{ fontSize: 12, fontWeight: 600, color: '#cbd5e1' }}>Choose a 3D Template</label>
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   <select
                     value={selectedTemplate}
