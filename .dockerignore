@@ -13,6 +13,7 @@ scratch
 *.log
 *.tmp
 backend/auth.db*
+backend/gameforge_auth.db*
 backend/.auth_secret
 
 # Large non-production submission, archive, and dataset files

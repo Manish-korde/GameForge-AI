@@ -18,6 +18,7 @@ import os
 import re
 import secrets
 import sqlite3
+import tempfile
 import threading
 import time
 from collections import defaultdict
@@ -31,8 +32,29 @@ MAX_AUTH_ATTEMPTS = 12
 RATE_WINDOW_SECONDS = 60
 
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_DB_PATH = os.environ.get("GAMEFORGE_AUTH_DB", os.path.join(_BASE_DIR, "auth.db"))
-_SECRET_PATH = os.path.join(_BASE_DIR, ".auth_secret")
+
+
+def _resolve_db_path() -> str:
+    env_db = os.environ.get("GAMEFORGE_AUTH_DB")
+    if env_db:
+        return env_db
+    candidate_dirs = [_BASE_DIR, tempfile.gettempdir()]
+    for d in candidate_dirs:
+        try:
+            os.makedirs(d, exist_ok=True)
+            probe = os.path.join(d, ".gf_write_probe")
+            with open(probe, "w", encoding="utf-8") as f:
+                f.write("ok")
+            os.remove(probe)
+            return os.path.join(d, "gameforge_auth.db")
+        except Exception:
+            continue
+    return "file:gameforge_auth?mode=memory&cache=shared"
+
+
+DEFAULT_DB_PATH = _resolve_db_path()
+_SECRET_DIR = _BASE_DIR if os.access(_BASE_DIR, os.W_OK) else tempfile.gettempdir()
+_SECRET_PATH = os.path.join(_SECRET_DIR, ".auth_secret")
 
 _db_lock = threading.RLock()
 _rate_lock = threading.Lock()
@@ -130,18 +152,37 @@ def decode_and_verify_jwt(token: str) -> Optional[Dict[str, Any]]:
         return None
 
 
+_mem_anchor_conn: Optional[sqlite3.Connection] = None
+
+
 def _get_conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(DEFAULT_DB_PATH, check_same_thread=False)
+    global _mem_anchor_conn
+    is_uri = DEFAULT_DB_PATH.startswith("file:")
+    if is_uri and _mem_anchor_conn is None:
+        _mem_anchor_conn = sqlite3.connect(DEFAULT_DB_PATH, uri=True, check_same_thread=False)
+    conn = sqlite3.connect(DEFAULT_DB_PATH, uri=is_uri, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def init_auth_db() -> None:
     """Initializes SQLite tables and seeds idempotent demo Creator & Admin accounts."""
+    global DEFAULT_DB_PATH
     with _db_lock:
-        conn = _get_conn()
         try:
-            conn.execute("PRAGMA journal_mode=WAL;")
+            conn = _get_conn()
+        except sqlite3.OperationalError:
+            DEFAULT_DB_PATH = os.path.join(tempfile.gettempdir(), "gameforge_auth.db")
+            try:
+                conn = _get_conn()
+            except sqlite3.OperationalError:
+                DEFAULT_DB_PATH = "file:gameforge_auth?mode=memory&cache=shared"
+                conn = _get_conn()
+        try:
+            try:
+                conn.execute("PRAGMA journal_mode=WAL;")
+            except sqlite3.OperationalError:
+                pass
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS users (
