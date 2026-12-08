@@ -222,51 +222,6 @@ def _extrude_2d_profile(pts_2d: List[Tuple[float, float]], depth: float) -> trim
 # Connected Y-Up Prop Builders
 # ---------------------------------------------------------------------------
 
-def _curved_dagger_blade() -> trimesh.Trimesh:
-    """Swept curved jambiya/assassin dagger blade (distinct silhouette from straight sword)."""
-    rings = []
-    n_rings = 16
-    for i in range(n_rings):
-        t = i / (n_rings - 1)
-        y = -0.02 + t * 0.50  # y from -0.02 to 0.48
-        cx = 0.072 * float(np.sin(np.pi * (t ** 0.85)))
-        hw = (0.044 * (1.0 - t) + 0.004 * t) * (1.0 if t < 0.75 else (1.0 - 0.55 * ((t - 0.75) / 0.25) ** 2))
-        hz = 0.015 * (1.0 - 0.82 * t)
-        rings.append([
-            [cx, y, hz],
-            [cx + hw, y, 0.0],
-            [cx, y, -hz],
-            [cx - hw * 0.65, y, 0.0],
-        ])
-
-    verts = [v for r in rings for v in r]
-    faces = []
-    for i in range(n_rings - 1):
-        b0 = i * 4
-        b1 = (i + 1) * 4
-        for j in range(4):
-            jn = (j + 1) % 4
-            faces.append([b0 + j, b0 + jn, b1 + jn])
-            faces.append([b0 + j, b1 + jn, b1 + j])
-
-    bot_c = len(verts)
-    verts.append([0.0, -0.02, 0.0])
-    for j in range(4):
-        jn = (j + 1) % 4
-        faces.append([bot_c, jn, j])
-
-    tip_c = len(verts)
-    verts.append([0.0, 0.505, 0.0])
-    top_b = (n_rings - 1) * 4
-    for j in range(4):
-        jn = (j + 1) % 4
-        faces.append([tip_c, top_b + j, top_b + jn])
-
-    mesh = trimesh.Trimesh(vertices=np.array(verts, dtype=np.float64), faces=np.array(faces, dtype=np.int64), process=True)
-    trimesh.repair.fix_normals(mesh)
-    return mesh
-
-
 def _part_sword_blade() -> trimesh.Trimesh:
     blade = _diamond_blade(y_start=-0.02, y_end=1.18, base_w=0.145, tip_w=0.014, thick=0.042)
     ricasso = _beveled_box([0.115, 0.14, 0.048], bevel=0.008)
@@ -285,7 +240,7 @@ def _part_sword_guard() -> trimesh.Trimesh:
 
 def _part_sword_grip() -> trimesh.Trimesh:
     return _lathe_profile([
-        (0.038, -0.015), (0.033, -0.07), (0.027, -0.17), (0.031, -0.27), (0.037, -0.34)
+        (0.0, -0.015), (0.038, -0.015), (0.033, -0.07), (0.027, -0.17), (0.031, -0.27), (0.037, -0.34), (0.0, -0.34)
     ], sections=32)
 
 
@@ -296,76 +251,206 @@ def _part_sword_pommel() -> trimesh.Trimesh:
 
 
 def _part_dagger_blade() -> trimesh.Trimesh:
-    return _curved_dagger_blade()
+    """Broad straight diamond-ridge fantasy dagger blade with crisp central bevel spine."""
+    n_slices = 10
+    ys = np.linspace(-0.02, 0.56, n_slices)
+    base_w, thick = 0.172, 0.048
+    verts, rings = [], []
+    for idx, y in enumerate(ys):
+        t = idx / (n_slices - 1)
+        if idx == n_slices - 1:
+            tip_idx = len(verts)
+            verts.append([0.0, float(y), 0.0])
+            rings.append([tip_idx] * 4)
+            continue
+        # Slightly broad ogive taper near shoulder -> razor sharp point
+        taper = (1.0 - t) ** 0.85
+        hw = 0.5 * base_w * taper
+        hz = 0.5 * thick * (1.0 - 0.78 * t)
+        pts = [
+            [-hw, float(y), 0.0],
+            [0.0, float(y), hz],
+            [hw, float(y), 0.0],
+            [0.0, float(y), -hz],
+        ]
+        ring = []
+        for p in pts:
+            ring.append(len(verts))
+            verts.append(p)
+        rings.append(ring)
+
+    bot_c = len(verts)
+    verts.append([0.0, -0.02, 0.0])
+    faces = []
+    for s in range(4):
+        sn = (s + 1) % 4
+        faces.append([bot_c, rings[0][sn], rings[0][s]])
+
+    for ri in range(len(rings) - 1):
+        r0, r1 = rings[ri], rings[ri + 1]
+        is_tip = len(set(r1)) == 1
+        for s in range(4):
+            sn = (s + 1) % 4
+            if is_tip:
+                faces.append([r0[s], r0[sn], r1[0]])
+            else:
+                faces.append([r0[s], r0[sn], r1[sn]])
+                faces.append([r0[s], r1[sn], r1[s]])
+
+    mesh = trimesh.Trimesh(vertices=np.array(verts, dtype=np.float64), faces=np.array(faces, dtype=np.int64), process=True)
+    mesh.fix_normals()
+    if mesh.volume < 0:
+        mesh.invert()
+    return mesh
 
 
 def _part_dagger_guard() -> trimesh.Trimesh:
-    return _curved_crossguard(width=0.22, height=0.040, depth=0.062, curve_y=-0.030)
+    """Fantasy dragon-dagger U-cupping crossguard wrapping around the broad blade shoulder."""
+    bar = _beveled_box([0.21, 0.052, 0.072], bevel=0.010)
+    bar.apply_translation([0.0, -0.005, 0.0])
+    wing_l = _beveled_box([0.052, 0.095, 0.068], bevel=0.010)
+    wing_l.apply_transform(trimesh.transformations.rotation_matrix(np.radians(24.0), [0, 0, 1]))
+    wing_l.apply_translation([-0.105, 0.024, 0.0])
+    wing_r = _beveled_box([0.052, 0.095, 0.068], bevel=0.010)
+    wing_r.apply_transform(trimesh.transformations.rotation_matrix(np.radians(-24.0), [0, 0, 1]))
+    wing_r.apply_translation([0.105, 0.024, 0.0])
+    return trimesh.util.concatenate([bar, wing_l, wing_r])
 
 
 def _part_dagger_grip() -> trimesh.Trimesh:
-    return _lathe_profile([
-        (0.032, -0.012), (0.025, -0.055), (0.029, -0.115), (0.023, -0.175), (0.030, -0.220)
-    ], sections=32)
+    """Chunky ringed/ribbed fantasy dagger handle."""
+    profile = [(0.0, -0.015), (0.042, -0.015)]
+    y_ribs = np.linspace(-0.032, -0.218, 5)
+    for yr in y_ribs:
+        profile.extend([
+            (0.034, float(yr + 0.012)),
+            (0.043, float(yr)),
+            (0.034, float(yr - 0.012)),
+        ])
+    profile.extend([(0.038, -0.235), (0.0, -0.235)])
+    m = _lathe_profile(profile, sections=32)
+    if m.volume < 0:
+        m.invert()
+    return m
 
 
 def _part_dagger_pommel() -> trimesh.Trimesh:
-    return _lathe_profile([
-        (0.0, -0.210), (0.042, -0.225), (0.028, -0.265), (0.010, -0.320), (0.0, -0.345)
-    ], sections=24)
+    """Thick circular coin/medallion disc pommel facing +Z/-Z like reference fantasy dagger."""
+    neck = _lathe_profile([
+        (0.0, -0.220), (0.038, -0.220), (0.044, -0.245), (0.0, -0.245)
+    ], sections=28)
+    if neck.volume < 0:
+        neck.invert()
+
+    # Outer beveled rim ring rotated to face +Z
+    n_ang = 36
+    r_in, r_out, hz = 0.046, 0.072, 0.034
+    verts = []
+    for ia in range(n_ang):
+        ang = 2.0 * np.pi * ia / n_ang
+        c, s = float(np.cos(ang)), float(np.sin(ang))
+        verts.extend([
+            [r_in * c, -0.292 + r_in * s, hz],
+            [r_out * c, -0.292 + r_out * s, hz * 0.72],
+            [r_out * c, -0.292 + r_out * s, -hz * 0.72],
+            [r_in * c, -0.292 + r_in * s, -hz],
+        ])
+    faces = []
+    for ia in range(n_ang):
+        ian = (ia + 1) % n_ang
+        a, b = ia * 4, ian * 4
+        for j in range(4):
+            jn = (j + 1) % 4
+            faces.append([a + j, b + j, b + jn])
+            faces.append([a + j, b + jn, a + jn])
+    ring = trimesh.Trimesh(vertices=np.array(verts, dtype=np.float64), faces=np.array(faces, dtype=np.int64), process=True)
+    ring.fix_normals()
+    if ring.volume < 0:
+        ring.invert()
+
+    medallion = _lathe_profile([
+        (0.0, -0.022), (0.050, -0.022), (0.050, 0.022), (0.0, 0.022)
+    ], sections=32)
+    medallion.apply_transform(trimesh.transformations.rotation_matrix(np.pi * 0.5, [1, 0, 0]))
+    if medallion.volume < 0:
+        medallion.invert()
+    medallion.apply_translation([0.0, -0.292, 0.0])
+
+    return trimesh.util.concatenate([neck, ring, medallion])
 
 
 def _part_axe_head() -> trimesh.Trimesh:
-    """Flared battle-axe head tapering smoothly from socket collar to sharp curved blade edge."""
-    # Vertices: socket back (x=-0.03), mid bevel (x=0.22), sharp cutting edge (x=0.35)
-    # 3 rows (bottom, middle, top) across Z (+z, -z) for clean wedge bevel
-    ys_back = [0.22, 0.32, 0.42]
-    ys_mid = [0.14, 0.32, 0.50]
-    ys_edge = [0.09, 0.32, 0.55]
-    xs = [-0.03, 0.21, 0.35]
-    zs = [0.028, 0.018, 0.004]
-    y_grid = [ys_back, ys_mid, ys_edge]
-
+    """Real battle-axe head with curved crescent cutting edge, sharp wedge bevel, and rear poll."""
+    n_u, n_v = 8, 13
+    u_vals = np.linspace(0.0, 1.0, n_u)
+    v_vals = np.linspace(-1.0, 1.0, n_v)
     verts = []
-    # Front (+Z) 3x3 grid: indices 0..8; Back (-Z) 3x3 grid: indices 9..17
-    for side in (1.0, -1.0):
-        for col in range(3):
-            for row in range(3):
-                verts.append([xs[col], y_grid[col][row], side * zs[col]])
 
+    for side in (1.0, -1.0):
+        for u in u_vals:
+            half_h = 0.085 + 0.215 * (u ** 1.45)
+            y_drop = -0.022 * (u ** 1.4)
+            # Thick cheek at socket, hollowed mid-cheek, razor sharp cutting edge at u=1
+            if u < 0.70:
+                hz = 0.036 - 0.015 * (u / 0.70)
+            else:
+                hz = 0.021 * (1.0 - (u - 0.70) / 0.30) + 0.002 * ((u - 0.70) / 0.30)
+            for v in v_vals:
+                x_back = -0.040
+                x_edge = 0.425 - 0.115 * (v * v)  # convex curved axe blade edge
+                xx = x_back * (1.0 - u) + x_edge * u
+                yy = 0.32 + v * half_h + y_drop
+                verts.append([float(xx), float(yy), float(side * hz)])
+
+    stride = n_u * n_v
     faces = []
-    for col in range(2):
-        for row in range(2):
-            a = col * 3 + row
-            b = (col + 1) * 3 + row
-            c = (col + 1) * 3 + (row + 1)
-            d = col * 3 + (row + 1)
+    for iu in range(n_u - 1):
+        for iv in range(n_v - 1):
+            a = iu * n_v + iv
+            b = (iu + 1) * n_v + iv
+            c = (iu + 1) * n_v + (iv + 1)
+            d = iu * n_v + (iv + 1)
             faces.append([a, b, c]); faces.append([a, c, d])
-            ba, bb, bc, bd = a + 9, b + 9, c + 9, d + 9
+            ba, bb, bc, bd = a + stride, b + stride, c + stride, d + stride
             faces.append([ba, bc, bb]); faces.append([ba, bd, bc])
 
-    # Perimeter stitching (CCW outward)
-    perim = [0, 3, 6, 7, 8, 5, 2, 1]
+    # Perimeter stitching
+    perim = (
+        [0 * n_v + iv for iv in range(n_v)]
+        + [iu * n_v + (n_v - 1) for iu in range(1, n_u)]
+        + [(n_u - 1) * n_v + iv for iv in range(n_v - 2, -1, -1)]
+        + [iu * n_v + 0 for iu in range(n_u - 2, 0, -1)]
+    )
     for i in range(len(perim)):
-        u = perim[i]
-        v = perim[(i + 1) % len(perim)]
-        faces.append([u, u + 9, v + 9]); faces.append([u, v + 9, v])
+        p0 = perim[i]
+        p1 = perim[(i + 1) % len(perim)]
+        faces.append([p0, p0 + stride, p1 + stride])
+        faces.append([p0, p1 + stride, p1])
 
-    mesh = trimesh.Trimesh(vertices=np.array(verts, dtype=np.float32), faces=np.array(faces, dtype=np.int64), process=True)
-    mesh.fix_normals()
-    return mesh
+    blade = trimesh.Trimesh(vertices=np.array(verts, dtype=np.float64), faces=np.array(faces, dtype=np.int64), process=True)
+    blade.fix_normals()
+    if blade.volume < 0:
+        blade.invert()
+
+    # Forged socket collar / rear poll gripping the haft
+    poll = _beveled_box([0.115, 0.175, 0.092], bevel=0.012)
+    poll.apply_translation([-0.015, 0.32, 0.0])
+    return trimesh.util.concatenate([blade, poll])
 
 
 def _part_axe_handle() -> trimesh.Trimesh:
     return _lathe_profile([
-        (0.034, -0.60), (0.032, -0.20), (0.035, 0.25), (0.038, 0.50), (0.0, 0.52)
+        (0.0, -0.60), (0.034, -0.60), (0.032, -0.20), (0.035, 0.25), (0.038, 0.50), (0.0, 0.52)
     ], sections=32)
 
 
 def _part_axe_binding() -> trimesh.Trimesh:
-    return _lathe_profile([
-        (0.046, 0.21), (0.050, 0.32), (0.046, 0.43)
+    m = _lathe_profile([
+        (0.0, 0.20), (0.046, 0.21), (0.050, 0.32), (0.046, 0.43), (0.0, 0.44)
     ], sections=32)
+    if m.volume < 0:
+        m.invert()
+    return m
 
 
 def _circular_shield_disc(radius: float = 0.50, thick: float = 0.044, curve_z: float = 0.11, n_rad: int = 8, n_ang: int = 40) -> trimesh.Trimesh:
@@ -460,13 +545,15 @@ def _part_shield_rim() -> trimesh.Trimesh:
 
 
 def _part_shield_boss() -> trimesh.Trimesh:
-    """Elden Ring style domed central shield umbo with center spike & 4 radial iron straps."""
+    """Elden Ring style domed central shield umbo (closed outward-normal manifold) + 4 radial iron straps."""
     umbo = _lathe_profile([
-        (0.175, 0.0), (0.175, 0.022), (0.135, 0.032), (0.120, 0.070),
-        (0.085, 0.112), (0.042, 0.134), (0.018, 0.165), (0.0, 0.190),
-    ], sections=32)
+        (0.0, 0.0), (0.175, 0.0), (0.175, 0.024), (0.138, 0.036), (0.125, 0.075),
+        (0.088, 0.118), (0.045, 0.145), (0.018, 0.178), (0.0, 0.205),
+    ], sections=36)
     umbo.apply_transform(trimesh.transformations.rotation_matrix(np.pi * 0.5, [1, 0, 0]))
-    umbo.apply_translation([0.0, 0.0, 0.105])
+    if umbo.volume < 0:
+        umbo.invert()
+    umbo.apply_translation([0.0, 0.0, 0.110])
 
     parts = [umbo]
     for ang_deg in (0.0, 90.0, 180.0, 270.0):
@@ -888,8 +975,8 @@ PROP_TEMPLATES: Dict[str, Dict] = {
         },
     },
     "dagger": {
-        "name": "Curved Combat Dagger",
-        "description": "Swept curved dagger blade, downturned bolster guard, waisted grip & spike pommel",
+        "name": "Fantasy Dragon Dagger",
+        "description": "Broad diamond-ridge blade, U-cupping crossguard, ringed grip & medallion pommel",
         "parts": {
             "blade": {"builder": _part_dagger_blade, "default_material": "steel", "uv_world_size": 0.35},
             "guard": {"builder": _part_dagger_guard, "default_material": "steel", "uv_world_size": 0.35},
