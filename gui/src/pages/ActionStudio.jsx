@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { 
   fetchActionDiffusionStatus, 
   generateDiffusionPose, 
-  generateDiffusionWalkCycle,
+  packDiffusionWalkCycle,
   SAMPLE_SPRITES_35 
 } from "../services/api";
 
@@ -168,28 +168,55 @@ export default function ActionStudio() {
     }
   };
 
-  // Complete 8-Frame Walk Cycle Generation
+  // Complete 8-Frame Walk Cycle Generation (progressive per-frame calls prevent Cloudflare 524 timeouts)
   const handleGenerateWalkCycle = async () => {
     if (!activeRefDisplayUrl) {
       setError("Please select or upload a character reference sprite.");
       return;
     }
     setLoading(true);
-    setLoadingMsg("Generating complete 8-frame walk cycle from pure Gaussian noise...");
+    setLoadingMsg("Preparing reference sprite for 8-frame walk synthesis...");
     setError(null);
+    const t0 = performance.now();
     try {
-      const res = await generateDiffusionWalkCycle({
-        referenceB64: await ensureBase64(activeRefDisplayUrl),
-        steps: parseInt(steps) || 50,
-        seed: seed ? parseInt(seed) : 42,
-        enableF7Patch: false
+      const refB64 = await ensureBase64(activeRefDisplayUrl);
+      const numSteps = parseInt(steps, 10) || 50;
+      const numSeed = seed ? parseInt(seed, 10) : 42;
+      const frames = [];
+
+      for (let i = 0; i < 8; i++) {
+        setLoadingMsg(`Synthesizing Walk Frame ${i + 1}/8 (${POSE_OPTIONS_WALK[i]?.label || `F${i + 1}`})...`);
+        const frameRes = await generateDiffusionPose({
+          action: "walk",
+          poseId: i,
+          referenceB64: refB64,
+          steps: numSteps,
+          seed: numSeed,
+          enableF7Patch: false,
+        });
+        if (frameRes?.status !== "success") {
+          throw new Error(frameRes?.error || `Failed on Walk Frame ${i + 1}`);
+        }
+        frames.push({
+          pose_id: i,
+          pose_name: frameRes.pose_name,
+          image_b64: frameRes.image_b64,
+        });
+      }
+
+      setLoadingMsg("Assembling 512×64 sprite sheet & animated GIF...");
+      const packed = await packDiffusionWalkCycle({
+        frames,
+        seed: numSeed,
+        steps: numSteps,
+        totalLatencyMs: performance.now() - t0,
       });
 
-      if (res.status === "success") {
-        setWalkCycleResult(res);
+      if (packed?.status === "success") {
+        setWalkCycleResult(packed);
         setActiveTab("cycle");
       } else {
-        throw new Error(res.error || "Walk cycle synthesis failed");
+        throw new Error(packed?.error || "Walk cycle packing failed");
       }
     } catch (err) {
       setError(err.message || "Failed to generate complete walk cycle.");

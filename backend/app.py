@@ -146,6 +146,24 @@ def auth_logout(request: Request, response: Response):
     return {"status": "logged_out"}
 
 
+@app.get("/auth/session")
+def auth_session(request: Request):
+    """Non-error session check for initial browser load (avoids console 401 before login)."""
+    token = auth_service.extract_token_from_request(request)
+    payload = auth_service.decode_and_verify_jwt(token) if token else None
+    if not payload:
+        return {"authenticated": False, "user": None}
+    return {
+        "authenticated": True,
+        "user": {
+            "id": int(payload["sub"]),
+            "username": payload["username"],
+            "email": payload["email"],
+            "role": payload["role"],
+        },
+    }
+
+
 @app.get("/auth/me")
 def auth_me(current_user: Dict[str, Any] = Depends(auth_service.get_current_user)):
     return {"status": "authenticated", "user": {
@@ -701,6 +719,28 @@ def generate_diffusion_endpoint(req: MultiPoseDiffusionRequest):
         import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Diffusion inference error: {str(e)}")
+
+class PackWalkCycleRequest(BaseModel):
+    frames: List[Dict[str, Any]]
+    seed: Optional[int] = 42
+    steps: Optional[int] = 50
+    total_latency_ms: Optional[float] = None
+
+
+@app.post("/generate/diffusion/pack-cycle", dependencies=[Depends(auth_service.get_current_user)])
+def pack_walk_cycle_endpoint(req: PackWalkCycleRequest):
+    try:
+        return multi_pose_diffusion_service.pack_walk_cycle(
+            frames_input=req.frames,
+            seed=req.seed if req.seed is not None else 42,
+            steps=req.steps or 50,
+            total_latency_ms=req.total_latency_ms,
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Pack walk cycle error: {str(e)}")
+
 
 @app.post("/generate/diffusion/walk-cycle", dependencies=[Depends(auth_service.get_current_user)])
 def generate_walk_cycle_endpoint(req: WalkCycleRequest):

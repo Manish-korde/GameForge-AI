@@ -92,10 +92,10 @@ export const authLogout = async () => {
 };
 
 export const authMe = async () => {
-  const res = await authFetch(`${BACKEND_URL}/auth/me`);
+  const res = await authFetch(`${BACKEND_URL}/auth/session`);
   if (!res.ok) return null;
   const data = await res.json().catch(() => null);
-  return data?.user || null;
+  return data?.authenticated ? (data.user || null) : null;
 };
 
 export const authListUsers = async () => {
@@ -751,13 +751,34 @@ export const generateDiffusionPose = async ({ action = "walk", poseId = 0, refer
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || "Diffusion pose generation failed");
+      const msg = err.detail || (res.status === 524 || res.status === 504
+        ? `Request timed out (HTTP ${res.status}). Try 25 Steps or retry.`
+        : `Diffusion pose generation failed (HTTP ${res.status})`);
+      throw new Error(msg);
     }
     return await res.json();
   } catch (err) {
     console.error("Diffusion Pose Generation Error:", err);
     throw err;
   }
+};
+
+export const packDiffusionWalkCycle = async ({ frames, seed = 42, steps = 50, totalLatencyMs = null }) => {
+  const res = await authFetch(`${BACKEND_URL}/generate/diffusion/pack-cycle`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      frames,
+      seed: seed !== null && seed !== undefined && seed !== "" ? parseInt(seed) : 42,
+      steps: steps ? parseInt(steps) : 50,
+      total_latency_ms: totalLatencyMs,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `Failed to stitch walk cycle (HTTP ${res.status})`);
+  }
+  return await res.json();
 };
 
 export const generateDiffusionWalkCycle = async ({ referenceB64 = null, steps = 50, seed = 42, enableF7Patch = false }) => {
@@ -774,7 +795,10 @@ export const generateDiffusionWalkCycle = async ({ referenceB64 = null, steps = 
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || "Walk cycle generation failed");
+      const msg = err.detail || (res.status === 524 || res.status === 504
+        ? `Walk cycle timed out (HTTP ${res.status}). Try 25 Steps or retry.`
+        : `Walk cycle generation failed (HTTP ${res.status})`);
+      throw new Error(msg);
     }
     return await res.json();
   } catch (err) {

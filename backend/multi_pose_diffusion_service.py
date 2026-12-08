@@ -25,8 +25,11 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-# Multi-threading for CPU inference
-torch.set_num_threads(8)
+# Respect container thread limit to avoid CFS context-switch thrashing on constrained vCPU pods
+try:
+    torch.set_num_threads(int(os.environ.get("TORCH_NUM_THREADS", "2")))
+except Exception:
+    pass
 
 # ----------------------------------------------------------------------
 # 1. DIFFUSION SCHEDULE (1000 Timesteps Cosine)
@@ -167,6 +170,8 @@ class MultiPoseDiffusionService:
         self.betas = cosine_beta_schedule(TIMESTEPS).to(self.device)
         self.alphas = 1.0 - self.betas
         self.alphas_bar = torch.cumprod(self.alphas, dim=0).to(self.device)
+        self.sqrt_alphas_bar = torch.sqrt(self.alphas_bar)
+        self.sqrt_one_minus_alphas_bar = torch.sqrt(1.0 - self.alphas_bar)
         
         self.model: Optional[ActionAndPoseConditionedUNet] = None
         self.checkpoint_sha256: str = ""
@@ -389,19 +394,23 @@ class MultiPoseDiffusionService:
             for step_idx in reversed(range(len(timesteps_seq))):
                 t_idx = timesteps_seq[step_idx]
                 t = torch.tensor([t_idx], device=self.device, dtype=torch.long)
-                
-                a_bar = self.alphas_bar[t_idx]
-                a_bar_prev = self.alphas_bar[timesteps_seq[step_idx - 1]] if step_idx > 0 else torch.tensor(1.0, device=self.device)
-                
+
+                sa_bar = self.sqrt_alphas_bar[t_idx]
+                soma_bar = self.sqrt_one_minus_alphas_bar[t_idx]
+                if step_idx > 0:
+                    prev_idx = timesteps_seq[step_idx - 1]
+                    sa_prev = self.sqrt_alphas_bar[prev_idx]
+                    soma_prev = self.sqrt_one_minus_alphas_bar[prev_idx]
+                else:
+                    sa_prev = torch.tensor(1.0, device=self.device)
+                    soma_prev = torch.tensor(0.0, device=self.device)
+
                 pred_v = self.model(x_cur, t, ref_tensor, act_t, pose_t)
-                
-                pred_x0 = torch.sqrt(a_bar) * x_cur - torch.sqrt(1.0 - a_bar) * pred_v
-                pred_eps = torch.sqrt(1.0 - a_bar) * x_cur + torch.sqrt(a_bar) * pred_v
-                pred_x0 = torch.clamp(pred_x0, -1.0, 1.0)
-                
-                dir_xt = torch.sqrt(torch.clamp(1.0 - a_bar_prev, min=0.0)) * pred_eps
-                x_cur = torch.sqrt(a_bar_prev) * pred_x0 + dir_xt
-                
+
+                pred_x0 = torch.clamp(sa_bar * x_cur - soma_bar * pred_v, -1.0, 1.0)
+                pred_eps = soma_bar * x_cur + sa_bar * pred_v
+                x_cur = sa_prev * pred_x0 + soma_prev * pred_eps
+
         return torch.clamp(x_cur, -1.0, 1.0)
 
 
@@ -477,47 +486,36 @@ class MultiPoseDiffusionService:
             "checkpoint_sha256": self.checkpoint_sha256
         }
 
-    def generate_walk_cycle(
+    def pack_walk_cycle(
         self,
-        reference_input: Any,
+        frames_input: List[Dict[str, Any]],
         seed: Optional[int] = 42,
         steps: int = 50,
-        enable_f7_patch: bool = False
+        total_latency_ms: Optional[float] = None,
     ) -> Dict[str, Any]:
-        """
-        Generates the full 8-frame walk cycle (F1 through F8) from one reference sprite.
-        Returns all 8 individual frames, a horizontal sprite sheet (512x64), and an animated GIF.
-        """
-        t0 = time.time()
-        ref_tensor, ref_pil = self.preprocess_reference(reference_input)
-        
-        if steps not in (25, 50, 100):
-            steps = 50
-            
-        frames: List[Dict[str, Any]] = []
+        """Stitches 8 already-synthesized walk frames into a 512x64 sprite sheet and 8-FPS animated GIF."""
+        if len(frames_input) != 8:
+            raise ValueError(f"Expected 8 frames to pack walk cycle, got {len(frames_input)}.")
         pil_frames: List[Image.Image] = []
-        
-        with self.lock:
-            for p_idx in range(8):
-                gen_t = self.sample_ddim(ref_tensor, action_id=1, pose_id=p_idx, steps=steps, seed=seed)
-                p_img = self.tensor_to_pil(gen_t)
-                if enable_f7_patch and p_idx == 6 and len(pil_frames) > 2:
-                    p_img = self.apply_feathered_bilateral_patch_pil(p_img, pil_frames[2])
-                pil_frames.append(p_img)
-                pose_name = self.POSE_NAMES[(1, p_idx)]
-                frames.append({
-                    "pose_id": p_idx,
-                    "pose_name": pose_name,
-                    "image_b64": self.pil_to_base64(p_img)
-                })
-                
-        # Composite horizontal sprite sheet (512 x 64)
+        normalized_frames: List[Dict[str, Any]] = []
+        for idx, item in enumerate(frames_input):
+            img_b64 = item.get("image_b64", "")
+            raw = img_b64.split(",", 1)[1] if "," in img_b64 else img_b64
+            pil_img = Image.open(io.BytesIO(base64.b64decode(raw))).convert("RGBA")
+            if pil_img.size != (64, 64):
+                pil_img = pil_img.resize((64, 64), Image.Resampling.NEAREST)
+            pil_frames.append(pil_img)
+            normalized_frames.append({
+                "pose_id": int(item.get("pose_id", idx)),
+                "pose_name": item.get("pose_name") or self.POSE_NAMES.get((1, idx), f"Walk F{idx+1}"),
+                "image_b64": self.pil_to_base64(pil_img),
+            })
+
         sheet_img = Image.new('RGBA', (8 * 64, 64), (0, 0, 0, 0))
         for idx, img in enumerate(pil_frames):
             sheet_img.paste(img, (idx * 64, 0))
         sheet_b64 = self.pil_to_base64(sheet_img)
-        
-        # Looping Animated GIF (125ms per frame = 8 fps)
+
         gif_io = io.BytesIO()
         pil_frames[0].save(
             gif_io,
@@ -528,23 +526,98 @@ class MultiPoseDiffusionService:
             loop=0
         )
         gif_b64 = f"data:image/gif;base64,{base64.b64encode(gif_io.getvalue()).decode('utf-8')}"
-        
-        total_elapsed = time.time() - t0
+        ms = round(float(total_latency_ms or 0.0), 2)
         return {
             "status": "success",
             "action": "walk",
             "frame_count": 8,
             "seed": seed,
             "steps": steps,
-            "frames": frames,
+            "frames": normalized_frames,
             "sprite_sheet_b64": sheet_b64,
             "gif_b64": gif_b64,
             "dimensions": [512, 64],
-            "total_latency_ms": round(total_elapsed * 1000.0, 2),
-            "total_latency_sec": round(total_elapsed, 3),
+            "total_latency_ms": ms,
+            "total_latency_sec": round(ms / 1000.0, 3),
             "device": str(self.device),
-            "checkpoint_sha256": self.checkpoint_sha256
+            "checkpoint_sha256": self.checkpoint_sha256,
         }
+
+    def generate_walk_cycle(
+        self,
+        reference_input: Any,
+        seed: Optional[int] = 42,
+        steps: int = 50,
+        enable_f7_patch: bool = False
+    ) -> Dict[str, Any]:
+        """
+        Generates the full 8-frame walk cycle (F1 through F8) in one vectorized batch (batch=8)
+        across DDIM steps, returning all 8 frames, a 512x64 sprite sheet, and an animated GIF.
+        """
+        t0 = time.time()
+        ref_tensor, _ = self.preprocess_reference(reference_input)
+
+        if steps not in (25, 50, 100):
+            steps = 50
+
+        print(f"[Diffusion] Starting batched 8-frame walk cycle (steps={steps}, seed={seed})...", flush=True)
+        with self.lock:
+            if not self.is_loaded or self.model is None:
+                self._initialize_model()
+            if not self.is_loaded or self.model is None:
+                raise RuntimeError(f"Multi-pose diffusion model is not loaded: {self.load_error}")
+
+            if seed is not None:
+                torch.manual_seed(int(seed))
+                if torch.cuda.is_available():
+                    torch.cuda.manual_seed_all(int(seed))
+
+            x_cur = torch.randn(1, 4, 64, 64, device=self.device).repeat(8, 1, 1, 1)
+            ref_batch = ref_tensor.repeat(8, 1, 1, 1)
+            act_t = torch.ones(8, dtype=torch.long, device=self.device)
+            pose_t = torch.arange(8, dtype=torch.long, device=self.device)
+
+            step_ratio = TIMESTEPS // steps
+            timesteps_seq = np.asarray(list(range(0, TIMESTEPS, step_ratio)))
+
+            with torch.inference_mode():
+                for step_idx in reversed(range(len(timesteps_seq))):
+                    t_idx = timesteps_seq[step_idx]
+                    t = torch.full((8,), t_idx, device=self.device, dtype=torch.long)
+
+                    sa_bar = self.sqrt_alphas_bar[t_idx]
+                    soma_bar = self.sqrt_one_minus_alphas_bar[t_idx]
+                    if step_idx > 0:
+                        prev_idx = timesteps_seq[step_idx - 1]
+                        sa_prev = self.sqrt_alphas_bar[prev_idx]
+                        soma_prev = self.sqrt_one_minus_alphas_bar[prev_idx]
+                    else:
+                        sa_prev = torch.tensor(1.0, device=self.device)
+                        soma_prev = torch.tensor(0.0, device=self.device)
+
+                    pred_v = self.model(x_cur, t, ref_batch, act_t, pose_t)
+                    pred_x0 = torch.clamp(sa_bar * x_cur - soma_bar * pred_v, -1.0, 1.0)
+                    pred_eps = soma_bar * x_cur + sa_bar * pred_v
+                    x_cur = sa_prev * pred_x0 + soma_prev * pred_eps
+
+            gen_batch = torch.clamp(x_cur, -1.0, 1.0)
+
+        pil_frames: List[Image.Image] = []
+        frames: List[Dict[str, Any]] = []
+        for p_idx in range(8):
+            p_img = self.tensor_to_pil(gen_batch[p_idx:p_idx + 1])
+            if enable_f7_patch and p_idx == 6 and len(pil_frames) > 2:
+                p_img = self.apply_feathered_bilateral_patch_pil(p_img, pil_frames[2])
+            pil_frames.append(p_img)
+            frames.append({
+                "pose_id": p_idx,
+                "pose_name": self.POSE_NAMES[(1, p_idx)],
+                "image_b64": self.pil_to_base64(p_img),
+            })
+
+        total_ms = (time.time() - t0) * 1000.0
+        print(f"[Diffusion] Walk cycle complete in {total_ms:.1f} ms.", flush=True)
+        return self.pack_walk_cycle(frames, seed=seed, steps=steps, total_latency_ms=total_ms)
 
 # Singleton instance
 multi_pose_diffusion_service = MultiPoseDiffusionService()
