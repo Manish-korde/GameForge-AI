@@ -123,25 +123,33 @@ class TestPartBased3DEndpoints(unittest.TestCase):
         cls.client = TestClient(fastapi_app.app)
 
     def test_templates_build_texture_part_and_validation(self):
+        # Unauthenticated generation must be rejected with 401
+        unauth = self.client.post("/api/3d/build", json={"template": "sword", "seed": 123})
+        self.assertEqual(unauth.status_code, 401)
+
+        login_resp = self.client.post("/auth/login", json={"identifier": "creator", "password": "GameForge@2026"})
+        self.assertEqual(login_resp.status_code, 200)
+        headers = {"Authorization": f"Bearer {login_resp.json()['token']}"}
+
         t_resp = self.client.get("/api/3d/templates")
         self.assertEqual(t_resp.status_code, 200)
         self.assertIn("sword", t_resp.json()["templates"])
 
-        b_resp = self.client.post("/api/3d/build", json={"template": "sword", "seed": 123})
+        b_resp = self.client.post("/api/3d/build", json={"template": "sword", "seed": 123}, headers=headers)
         self.assertEqual(b_resp.status_code, 200)
         aid = b_resp.json()["asset_id"]
 
-        tp_resp = self.client.post("/api/3d/texture_part", json={"asset_id": aid, "part": "grip", "material": "leather", "seed": 99})
+        tp_resp = self.client.post("/api/3d/texture_part", json={"asset_id": aid, "part": "grip", "material": "leather", "seed": 99}, headers=headers)
         self.assertEqual(tp_resp.status_code, 200)
         self.assertEqual(tp_resp.json()["updated_part"]["material"], "leather")
 
-        bad_part = self.client.post("/api/3d/texture_part", json={"asset_id": aid, "part": "wings", "material": "leather"})
+        bad_part = self.client.post("/api/3d/texture_part", json={"asset_id": aid, "part": "wings", "material": "leather"}, headers=headers)
         self.assertEqual(bad_part.status_code, 422)
 
-        missing = self.client.post("/api/3d/texture_part", json={"asset_id": "no_such_id", "part": "grip", "material": "leather"})
+        missing = self.client.post("/api/3d/texture_part", json={"asset_id": "no_such_id", "part": "grip", "material": "leather"}, headers=headers)
         self.assertEqual(missing.status_code, 404)
 
-        dl = self.client.get(f"/api/3d/download/{aid}?fmt=glb")
+        dl = self.client.get(f"/api/3d/download/{aid}?fmt=glb", headers=headers)
         self.assertEqual(dl.status_code, 200)
         self.assertEqual(dl.content[:4], b"glTF")
 

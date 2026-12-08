@@ -9,6 +9,7 @@ import {
   build3DProp,
   fetch3DTemplates,
   generate3DProp,
+  getAuthToken,
   texture3DPart,
 } from '../services/api';
 import './Pages.css';
@@ -277,6 +278,11 @@ export default function Studio3D() {
 
   const loadGlbIntoScene = (glbUrl, highlightPart = '') => {
     const loader = new GLTFLoader();
+    loader.setWithCredentials(true);
+    const tok = getAuthToken();
+    if (tok) {
+      loader.setRequestHeader({ Authorization: `Bearer ${tok}` });
+    }
     return new Promise((resolve, reject) => {
       loader.load(
         `${BACKEND_URL}${glbUrl}&t=${Date.now()}`,

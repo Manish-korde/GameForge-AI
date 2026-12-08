@@ -2,6 +2,8 @@
 gui/node_modules/
 gui/build/
 .env
+backend/auth.db*
+backend/.auth_secret
 
 # Allow production static build for zero-Node deployment
 !gui/dist/

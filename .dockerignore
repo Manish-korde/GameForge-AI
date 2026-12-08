@@ -12,6 +12,8 @@ gui/node_modules
 scratch
 *.log
 *.tmp
+backend/auth.db*
+backend/.auth_secret
 
 # Large non-production submission, archive, and dataset files
 GameForge_AI_Practical_Submission.zip

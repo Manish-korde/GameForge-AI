@@ -1,6 +1,6 @@
 import { useState } from "react";
+import { authFetch, BACKEND_URL } from "../services/api";
 
-const API = "http://localhost:8000";
 const CATEGORIES = ["stone", "grass", "wood", "brick", "dirt"];
 
 export default function TextureStudio() {
@@ -19,7 +19,7 @@ export default function TextureStudio() {
       const form = new FormData();
       form.append("category", category);
       form.append("count", count);
-      const res = await fetch(`${API}/gan/generate_texture`, { method: "POST", body: form });
+      const res = await authFetch(`${BACKEND_URL}/gan/generate_texture`, { method: "POST", body: form });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Generation failed");
       setTextures(data.textures || []);

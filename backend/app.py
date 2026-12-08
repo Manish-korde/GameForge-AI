@@ -13,12 +13,13 @@ import numpy as np
 from PIL import Image
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form
+from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile, File, Form
 from fastapi.responses import FileResponse, StreamingResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from typing import Optional, List
+from typing import Any, Dict, Optional, List
+import auth_service
 import tensorflow as tf
 try:
     import google.generativeai as genai
@@ -89,11 +90,97 @@ if os.path.exists(gallery_dir):
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origin_regex=r"https?://.*",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+class RegisterRequest(BaseModel):
+    username: str
+    email: str
+    password: str
+
+
+class LoginRequest(BaseModel):
+    identifier: str
+    password: str
+
+
+class LibraryAssetCreateRequest(BaseModel):
+    title: str
+    asset_type: str
+    model_name: str
+    data: Optional[Dict[str, Any]] = None
+
+
+@app.post("/auth/register")
+def auth_register(req: RegisterRequest, request: Request, response: Response):
+    client_ip = request.client.host if request.client else "unknown"
+    auth_service.check_rate_limit(f"auth:{client_ip}")
+    user = auth_service.register_user(req.username, req.email, req.password)
+    tok = auth_service.create_jwt_token(user)
+    auth_service.set_auth_cookie(response, tok["token"])
+    return {"status": "success", "user": user, "token": tok["token"], "expires_at": tok["exp"]}
+
+
+@app.post("/auth/login")
+def auth_login(req: LoginRequest, request: Request, response: Response):
+    client_ip = request.client.host if request.client else "unknown"
+    auth_service.check_rate_limit(f"auth:{client_ip}")
+    user = auth_service.authenticate_user(req.identifier, req.password)
+    tok = auth_service.create_jwt_token(user)
+    auth_service.set_auth_cookie(response, tok["token"])
+    return {"status": "success", "user": user, "token": tok["token"], "expires_at": tok["exp"]}
+
+
+@app.post("/auth/logout")
+def auth_logout(request: Request, response: Response):
+    token = auth_service.extract_token_from_request(request)
+    if token:
+        payload = auth_service.decode_and_verify_jwt(token)
+        if payload and payload.get("jti"):
+            auth_service.revoke_token(payload["jti"], int(payload.get("exp", 0)))
+    auth_service.clear_auth_cookie(response)
+    return {"status": "logged_out"}
+
+
+@app.get("/auth/me")
+def auth_me(current_user: Dict[str, Any] = Depends(auth_service.get_current_user)):
+    return {"status": "authenticated", "user": {
+        "id": current_user["id"],
+        "username": current_user["username"],
+        "email": current_user["email"],
+        "role": current_user["role"],
+    }}
+
+
+@app.get("/auth/users")
+def auth_list_users(admin_user: Dict[str, Any] = Depends(auth_service.require_admin)):
+    return {"requested_by": admin_user["username"], "users": auth_service.list_all_users()}
+
+
+@app.get("/api/library")
+def get_my_library(current_user: Dict[str, Any] = Depends(auth_service.get_current_user)):
+    return {"user": current_user["username"], "items": auth_service.list_user_assets(current_user["id"])}
+
+
+@app.post("/api/library")
+def save_to_library(req: LibraryAssetCreateRequest, current_user: Dict[str, Any] = Depends(auth_service.get_current_user)):
+    item = auth_service.create_user_asset(
+        user_id=current_user["id"],
+        title=req.title,
+        asset_type=req.asset_type,
+        model_name=req.model_name,
+        data=req.data or {},
+    )
+    return {"status": "saved", "item": item}
+
+
+@app.delete("/api/library/{item_id}")
+def delete_from_library(item_id: int, current_user: Dict[str, Any] = Depends(auth_service.get_current_user)):
+    return auth_service.delete_user_asset(item_id=item_id, current_user=current_user)
 
 MODEL_PATH = os.path.abspath(os.path.join(
     os.path.dirname(__file__), 
@@ -378,7 +465,7 @@ def status():
     }
 
 
-@app.post("/dcgan/generate_character")
+@app.post("/dcgan/generate_character", dependencies=[Depends(auth_service.get_current_user)])
 async def dcgan_generate_character_endpoint(
     role: str = Form("🎲 Random Latent (Fresh Synthesis)"),
     count: int = Form(16),
@@ -403,14 +490,14 @@ async def dcgan_generate_character_endpoint(
         raise HTTPException(status_code=503, detail=result["error"])
     return result
 
-@app.get("/dcgan/safe_seed")
+@app.get("/dcgan/safe_seed", dependencies=[Depends(auth_service.get_current_user)])
 def dcgan_safe_seed_endpoint(seed: int = None):
     """Finds a seed with >= 10% foreground canvas coverage, retrying up to 5 times."""
     _evict_other_models("dcgan")
     safe_seed = find_safe_seed(seed=seed, max_retries=5)
     return {"seed": safe_seed}
 
-@app.get("/dcgan/real_sprites")
+@app.get("/dcgan/real_sprites", dependencies=[Depends(auth_service.get_current_user)])
 def get_real_training_sprites():
     """Returns 8 real front-facing training sprites from evilsocket/alucard-sprites."""
     real_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "alucard_samples", "real_frontfacing"))
@@ -462,7 +549,7 @@ class PromptToSpriteRequest(BaseModel):
     seed: Optional[int] = None
     animate: Optional[bool] = False
 
-@app.post("/api/prompt_to_sprite")
+@app.post("/api/prompt_to_sprite", dependencies=[Depends(auth_service.get_current_user)])
 async def prompt_to_sprite_endpoint(
     req: PromptToSpriteRequest
 ):
@@ -556,7 +643,7 @@ class DiffusionRequest(BaseModel):
     guidance_scale: Optional[float] = 7.5
     seed: Optional[int] = None
 
-@app.post("/api/diffusion/generate")
+@app.post("/api/diffusion/generate", dependencies=[Depends(auth_service.get_current_user)])
 async def diffusion_generate_endpoint(req: DiffusionRequest):
     try:
         result = diffusion_service.generate_diffusion_sprite(
@@ -590,7 +677,7 @@ class WalkCycleRequest(BaseModel):
 def get_diffusion_status():
     return multi_pose_diffusion_service.get_status()
 
-@app.post("/generate/diffusion")
+@app.post("/generate/diffusion", dependencies=[Depends(auth_service.get_current_user)])
 def generate_diffusion_endpoint(req: MultiPoseDiffusionRequest):
     try:
         if not req.reference_b64:
@@ -615,7 +702,7 @@ def generate_diffusion_endpoint(req: MultiPoseDiffusionRequest):
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Diffusion inference error: {str(e)}")
 
-@app.post("/generate/diffusion/walk-cycle")
+@app.post("/generate/diffusion/walk-cycle", dependencies=[Depends(auth_service.get_current_user)])
 def generate_walk_cycle_endpoint(req: WalkCycleRequest):
     try:
         if not req.reference_b64:
@@ -646,7 +733,7 @@ class ActionDiffusionRequest(BaseModel):
     seed: Optional[int] = None
     enable_f7_patch: Optional[bool] = False
 
-@app.post("/api/action_diffusion/generate")
+@app.post("/api/action_diffusion/generate", dependencies=[Depends(auth_service.get_current_user)])
 async def action_diffusion_generate_endpoint(req: ActionDiffusionRequest):
     try:
         if not req.reference_b64:
@@ -688,7 +775,7 @@ def dcgan_classes_endpoint():
     }
 
 
-@app.post("/gan/generate_texture")
+@app.post("/gan/generate_texture", dependencies=[Depends(auth_service.get_current_user)])
 async def gan_generate_texture(
     category: str = Form(...),
     count: int = Form(4),
@@ -772,7 +859,7 @@ def ethical_guidelines():
 class ConceptRequest(BaseModel):
     prompt: str
 
-@app.post("/generate_concept")
+@app.post("/generate_concept", dependencies=[Depends(auth_service.get_current_user)])
 def generate_concept(req: ConceptRequest):
     print(f"[/generate_concept] Request received: {req.prompt[:80]!r}", flush=True)
     try:
@@ -875,7 +962,7 @@ def compute_reconstruction_metrics(input_tensor: np.ndarray, output_tensor: np.n
         "is_degenerate": is_degenerate_canvas,
     }
 
-@app.post("/reconstruct")
+@app.post("/reconstruct", dependencies=[Depends(auth_service.get_current_user)])
 async def reconstruct(image_url: str = Form(None), file: UploadFile = File(None)):
     ensure_ae_loaded()
     if model is None:
@@ -910,7 +997,7 @@ async def reconstruct(image_url: str = Form(None), file: UploadFile = File(None)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/vae/reconstruct")
+@app.post("/vae/reconstruct", dependencies=[Depends(auth_service.get_current_user)])
 async def vae_reconstruct(image_url: str = Form(None), file: UploadFile = File(None)):
     """Deterministic VAE reconstruction from posterior mean z = mu with quantitative metrics."""
     ensure_vae_loaded()
@@ -946,7 +1033,7 @@ async def vae_reconstruct(image_url: str = Form(None), file: UploadFile = File(N
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/reconstruct_noisy")
+@app.post("/reconstruct_noisy", dependencies=[Depends(auth_service.get_current_user)])
 async def reconstruct_noisy(
     image_url: str = Form(None), 
     file: UploadFile = File(None),
@@ -1027,7 +1114,7 @@ async def reconstruct_noisy(
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/generate_variants")
+@app.post("/generate_variants", dependencies=[Depends(auth_service.get_current_user)])
 async def generate_variants(
     image_url: str = Form(None), 
     file: UploadFile = File(None),
@@ -1076,7 +1163,7 @@ async def generate_variants(
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/interpolate_vae")
+@app.post("/interpolate_vae", dependencies=[Depends(auth_service.get_current_user)])
 async def interpolate_vae(
     image_url_a: str = Form(None), 
     image_url_b: str = Form(None),
@@ -1307,7 +1394,7 @@ def get_evaluation_metrics():
         "metrics": data
     }
 
-@app.post("/vae/search_similar")
+@app.post("/vae/search_similar", dependencies=[Depends(auth_service.get_current_user)])
 async def vae_search_similar(
     image_url: str = Form(...),
     top_k: int = Form(4),
@@ -1404,7 +1491,7 @@ async def vae_search_similar(
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/vae/cluster_assets")
+@app.post("/vae/cluster_assets", dependencies=[Depends(auth_service.get_current_user)])
 async def vae_cluster_assets(urls: str = Form(None)):
     ensure_vae_loaded(need_decoder=False)
     ensure_gallery_loaded()
@@ -1468,7 +1555,7 @@ async def vae_cluster_assets(urls: str = Form(None)):
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/vae/retrieve_more")
+@app.post("/vae/retrieve_more", dependencies=[Depends(auth_service.get_current_user)])
 async def vae_retrieve_more(category: str = Form("Characters"), top_k: int = Form(8)):
     ensure_vae_loaded(need_decoder=False)
     ensure_gallery_loaded()
@@ -1506,7 +1593,7 @@ async def vae_retrieve_more(category: str = Form("Characters"), top_k: int = For
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/vae/anomaly_score")
+@app.post("/vae/anomaly_score", dependencies=[Depends(auth_service.get_current_user)])
 async def vae_anomaly_score(image_url: str = Form(...)):
     ensure_vae_loaded()
     if vae_encoder is None or vae_decoder is None:
@@ -1541,7 +1628,7 @@ async def vae_anomaly_score(image_url: str = Form(...)):
 
 
 
-@app.post("/vae/detect_duplicate")
+@app.post("/vae/detect_duplicate", dependencies=[Depends(auth_service.get_current_user)])
 async def vae_detect_duplicate(
     image_url_a: str = Form(...),
     image_url_b: str = Form(...)
@@ -1580,7 +1667,7 @@ async def vae_detect_duplicate(
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/vae/anomaly_score")
+@app.post("/vae/anomaly_score", dependencies=[Depends(auth_service.get_current_user)])
 async def vae_anomaly_score(image_url: str = Form(...)):
     ensure_vae_loaded()
     if vae_encoder is None or vae_decoder is None:
@@ -1688,7 +1775,7 @@ def get_3d_templates():
     }
 
 
-@app.post("/api/3d/build")
+@app.post("/api/3d/build", dependencies=[Depends(auth_service.get_current_user)])
 async def build_3d_prop_endpoint(req: Build3DRequest):
     try:
         _evict_other_models("texture_3d")
@@ -1707,7 +1794,7 @@ async def build_3d_prop_endpoint(req: Build3DRequest):
         raise HTTPException(status_code=500, detail=f"3D build error: {str(e)}")
 
 
-@app.post("/api/3d/texture_part")
+@app.post("/api/3d/texture_part", dependencies=[Depends(auth_service.get_current_user)])
 async def texture_part_3d_endpoint(req: TexturePart3DRequest):
     try:
         _evict_other_models("texture_3d")
@@ -1733,7 +1820,7 @@ async def texture_part_3d_endpoint(req: TexturePart3DRequest):
         raise HTTPException(status_code=500, detail=f"3D part texture error: {str(e)}")
 
 
-@app.post("/api/3d/generate_prop")
+@app.post("/api/3d/generate_prop", dependencies=[Depends(auth_service.get_current_user)])
 async def generate_3d_prop_endpoint(req: Prop3DRequest):
     try:
         _evict_other_models("transformer")
@@ -1761,7 +1848,7 @@ async def generate_3d_prop_endpoint(req: Prop3DRequest):
         raise HTTPException(status_code=500, detail=f"3D prop generation error: {str(e)}")
 
 
-@app.post("/api/3d/walk_cycle_3d")
+@app.post("/api/3d/walk_cycle_3d", dependencies=[Depends(auth_service.get_current_user)])
 async def generate_walk_cycle_3d_endpoint(req: WalkCycle3DRequest):
     try:
         frames_b64 = req.frames_b64
@@ -1797,7 +1884,7 @@ async def generate_walk_cycle_3d_endpoint(req: WalkCycle3DRequest):
         raise HTTPException(status_code=500, detail=f"3D walk-cycle error: {str(e)}")
 
 
-@app.get("/api/3d/download/{asset_id}")
+@app.get("/api/3d/download/{asset_id}", dependencies=[Depends(auth_service.get_current_user)])
 def download_3d_asset(asset_id: str, fmt: str = "glb"):
     try:
         path = mesh_3d_service.get_3d_asset_path(asset_id, fmt=fmt)

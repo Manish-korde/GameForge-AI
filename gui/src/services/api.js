@@ -7,6 +7,106 @@ export const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL !== undefined && im
       : '');
 const DEMO_MODE = true; // Hardcoded for now until backend is connected
 
+const AUTH_TOKEN_KEY = 'gameforge_auth_token';
+
+export const getAuthToken = () => {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage.getItem(AUTH_TOKEN_KEY) : null;
+  } catch (e) {
+    return null;
+  }
+};
+
+export const setAuthToken = (token) => {
+  try {
+    if (typeof window !== 'undefined' && token) {
+      window.localStorage.setItem(AUTH_TOKEN_KEY, token);
+    }
+  } catch (e) {}
+};
+
+export const clearAuthToken = () => {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(AUTH_TOKEN_KEY);
+    }
+  } catch (e) {}
+};
+
+export const authFetch = async (url, options = {}) => {
+  const token = getAuthToken();
+  const headers = new Headers(options.headers || {});
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  const res = await fetch(url, {
+    ...options,
+    headers,
+    credentials: 'include',
+  });
+  if (res.status === 401 && typeof window !== 'undefined') {
+    const u = String(url);
+    if (!u.includes('/auth/login') && !u.includes('/auth/register')) {
+      clearAuthToken();
+      window.dispatchEvent(new CustomEvent('gf-unauthorized'));
+    }
+  }
+  return res;
+};
+
+export const authLogin = async (identifier, password) => {
+  const res = await authFetch(`${BACKEND_URL}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier, password }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || `Sign-in failed (HTTP ${res.status})`);
+  }
+  if (data.token) setAuthToken(data.token);
+  return data;
+};
+
+export const authRegister = async (username, email, password) => {
+  const res = await authFetch(`${BACKEND_URL}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, email, password }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || `Registration failed (HTTP ${res.status})`);
+  }
+  if (data.token) setAuthToken(data.token);
+  return data;
+};
+
+export const authLogout = async () => {
+  try {
+    await authFetch(`${BACKEND_URL}/auth/logout`, { method: 'POST' });
+  } catch (e) {
+  } finally {
+    clearAuthToken();
+  }
+};
+
+export const authMe = async () => {
+  const res = await authFetch(`${BACKEND_URL}/auth/me`);
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => null);
+  return data?.user || null;
+};
+
+export const authListUsers = async () => {
+  const res = await authFetch(`${BACKEND_URL}/auth/users`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || `Failed to load users (HTTP ${res.status})`);
+  }
+  return data.users || [];
+};
+
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 export const FRONT_FACING_SPRITES_25 = [
@@ -88,7 +188,7 @@ export const fetchRandomHumanSprite = () => {
 };
 
 export const generateConcept = async (prompt) => {
-  const res = await fetch(`${BACKEND_URL}/generate_concept`, {
+  const res = await authFetch(`${BACKEND_URL}/generate_concept`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json"
@@ -147,7 +247,7 @@ export const fetchLibraryAssets = async () => {
 export const generateImage = async (spec) => {
   const promptText = spec?.prompt_parsed || spec?.prompt || spec?.game_title || "Retro pixel art character";
   try {
-    const res = await fetch(`${BACKEND_URL}/api/prompt_to_sprite`, {
+    const res = await authFetch(`${BACKEND_URL}/api/prompt_to_sprite`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -232,7 +332,7 @@ export const runAEInference = async (imageInput) => {
       formData.append("image_url", String(imageInput));
     }
     
-    const res = await fetch(`${BACKEND_URL}/reconstruct`, {
+    const res = await authFetch(`${BACKEND_URL}/reconstruct`, {
       method: "POST",
       body: formData,
     });
@@ -254,7 +354,7 @@ export const runNoisyAEInference = async (imageUrl, noiseScale = 0.1) => {
     formData.append("image_url", imageUrl);
     formData.append("noise_scale", noiseScale);
     
-    const res = await fetch(`${BACKEND_URL}/reconstruct_noisy`, {
+    const res = await authFetch(`${BACKEND_URL}/reconstruct_noisy`, {
       method: "POST",
       body: formData,
     });
@@ -278,7 +378,7 @@ export const runVAEReconstruction = async (imageInput) => {
       formData.append("image_url", String(imageInput));
     }
 
-    const res = await fetch(`${BACKEND_URL}/vae/reconstruct`, {
+    const res = await authFetch(`${BACKEND_URL}/vae/reconstruct`, {
       method: "POST",
       body: formData,
     });
@@ -300,7 +400,7 @@ export const runVAEInference = async (imageUrl, scale = 1.0) => {
     formData.append("image_url", imageUrl);
     formData.append("scale", scale);
     
-    const res = await fetch(`${BACKEND_URL}/generate_variants`, {
+    const res = await authFetch(`${BACKEND_URL}/generate_variants`, {
       method: "POST",
       body: formData,
     });
@@ -320,7 +420,7 @@ export const runVAEInterpolation = async (imageUrlA, imageUrlB, alpha = 0.5) => 
     formData.append("image_url_b", imageUrlB);
     formData.append("alpha", alpha);
     
-    const res = await fetch(`${BACKEND_URL}/interpolate_vae`, {
+    const res = await authFetch(`${BACKEND_URL}/interpolate_vae`, {
       method: "POST",
       body: formData,
     });
@@ -341,7 +441,7 @@ export const searchSimilarAssets = async (imageUrl, topK = 4, categoryFilter = "
     if (categoryFilter && categoryFilter !== "All") {
       formData.append("category_filter", categoryFilter);
     }
-    const res = await fetch(`${BACKEND_URL}/vae/search_similar`, {
+    const res = await authFetch(`${BACKEND_URL}/vae/search_similar`, {
       method: "POST",
       body: formData,
     });
@@ -358,7 +458,7 @@ export const retrieveMoreCategoryAssets = async (category = "Characters", topK =
     const formData = new FormData();
     formData.append("category", category);
     formData.append("top_k", topK);
-    const res = await fetch(`${BACKEND_URL}/vae/retrieve_more`, {
+    const res = await authFetch(`${BACKEND_URL}/vae/retrieve_more`, {
       method: "POST",
       body: formData,
     });
@@ -375,7 +475,7 @@ export const clusterAssets = async (urlsArray) => {
   try {
     const formData = new FormData();
     formData.append("urls", urlsArray.join(","));
-    const res = await fetch(`${BACKEND_URL}/vae/cluster_assets`, {
+    const res = await authFetch(`${BACKEND_URL}/vae/cluster_assets`, {
       method: "POST",
       body: formData,
     });
@@ -392,7 +492,7 @@ export const detectDuplicateAsset = async (imageUrlA, imageUrlB) => {
     const formData = new FormData();
     formData.append("image_url_a", imageUrlA);
     formData.append("image_url_b", imageUrlB);
-    const res = await fetch(`${BACKEND_URL}/vae/detect_duplicate`, {
+    const res = await authFetch(`${BACKEND_URL}/vae/detect_duplicate`, {
       method: "POST",
       body: formData,
     });
@@ -408,7 +508,7 @@ export const getAnomalyScore = async (imageUrl) => {
   try {
     const formData = new FormData();
     formData.append("image_url", imageUrl);
-    const res = await fetch(`${BACKEND_URL}/vae/anomaly_score`, {
+    const res = await authFetch(`${BACKEND_URL}/vae/anomaly_score`, {
       method: "POST",
       body: formData,
     });
@@ -539,7 +639,7 @@ export const generateDCGANCharacters = async ({
     formData.append("generator_mode", generatorMode);
     formData.append("class_id", classId);
 
-    const res = await fetch(`${BACKEND_URL}/dcgan/generate_character`, {
+    const res = await authFetch(`${BACKEND_URL}/dcgan/generate_character`, {
       method: "POST",
       body: formData,
     });
@@ -556,7 +656,7 @@ export const generateDCGANCharacters = async ({
 
 export const fetchRealSprites = async () => {
   try {
-    const res = await fetch(`${BACKEND_URL}/dcgan/real_sprites`);
+    const res = await authFetch(`${BACKEND_URL}/dcgan/real_sprites`);
     if (!res.ok) return [];
     const data = await res.json();
     return data.sprites || [];
@@ -569,7 +669,7 @@ export const fetchRealSprites = async () => {
 export const fetchSafeSeed = async (seed = null) => {
   try {
     const url = seed ? `${BACKEND_URL}/dcgan/safe_seed?seed=${seed}` : `${BACKEND_URL}/dcgan/safe_seed`;
-    const res = await fetch(url);
+    const res = await authFetch(url);
     if (!res.ok) return Math.floor(Math.random() * 999999);
     const data = await res.json();
     return data.seed;
@@ -581,7 +681,7 @@ export const fetchSafeSeed = async (seed = null) => {
 
 export const generatePromptToSprite = async ({ prompt, count = 4, seed = null }) => {
   try {
-    const res = await fetch(`${BACKEND_URL}/api/prompt_to_sprite`, {
+    const res = await authFetch(`${BACKEND_URL}/api/prompt_to_sprite`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -603,7 +703,7 @@ export const generatePromptToSprite = async ({ prompt, count = 4, seed = null })
 
 export const generateDiffusionSprite = async ({ prompt, style = "16-bit Retro RPG", steps = 25, guidanceScale = 7.5, seed = null }) => {
   try {
-    const res = await fetch(`${BACKEND_URL}/api/diffusion/generate`, {
+    const res = await authFetch(`${BACKEND_URL}/api/diffusion/generate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -637,7 +737,7 @@ export const fetchActionDiffusionStatus = async () => {
 
 export const generateDiffusionPose = async ({ action = "walk", poseId = 0, referenceB64 = null, steps = 50, seed = null, enableF7Patch = false }) => {
   try {
-    const res = await fetch(`${BACKEND_URL}/generate/diffusion`, {
+    const res = await authFetch(`${BACKEND_URL}/generate/diffusion`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -662,7 +762,7 @@ export const generateDiffusionPose = async ({ action = "walk", poseId = 0, refer
 
 export const generateDiffusionWalkCycle = async ({ referenceB64 = null, steps = 50, seed = 42, enableF7Patch = false }) => {
   try {
-    const res = await fetch(`${BACKEND_URL}/generate/diffusion/walk-cycle`, {
+    const res = await authFetch(`${BACKEND_URL}/generate/diffusion/walk-cycle`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -704,7 +804,7 @@ export const fetch3DTemplates = async () => {
 };
 
 export const build3DProp = async ({ template = "sword", assignments = null, seed = 1337, antiRepeatBlend = false, colorEdit = null }) => {
-  const res = await fetch(`${BACKEND_URL}/api/3d/build`, {
+  const res = await authFetch(`${BACKEND_URL}/api/3d/build`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -734,7 +834,7 @@ export const texture3DPart = async ({
   metallic = null,
   bumpScale = null,
 }) => {
-  const res = await fetch(`${BACKEND_URL}/api/3d/texture_part`, {
+  const res = await authFetch(`${BACKEND_URL}/api/3d/texture_part`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -758,7 +858,7 @@ export const texture3DPart = async ({
 };
 
 export const generate3DProp = async ({ prompt, template = "auto", seed = 1337, antiRepeatBlend = false }) => {
-  const res = await fetch(`${BACKEND_URL}/api/3d/generate_prop`, {
+  const res = await authFetch(`${BACKEND_URL}/api/3d/generate_prop`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -776,7 +876,7 @@ export const generate3DProp = async ({ prompt, template = "auto", seed = 1337, a
 };
 
 export const generate3DWalkCycle = async ({ referenceB64 = null, framesB64 = null, seed = 42, steps = 50, enableF7Patch = false }) => {
-  const res = await fetch(`${BACKEND_URL}/api/3d/walk_cycle_3d`, {
+  const res = await authFetch(`${BACKEND_URL}/api/3d/walk_cycle_3d`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
