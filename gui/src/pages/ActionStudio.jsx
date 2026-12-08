@@ -25,7 +25,6 @@ export default function ActionStudio() {
   const [poseId, setPoseId] = useState(2); // Default to Walk F3 Apex
   const [steps, setSteps] = useState(50);
   const [seed, setSeed] = useState("42");
-  const [enableF7Patch, setEnableF7Patch] = useState(false);
   const [selectedRef, setSelectedRef] = useState(SAMPLE_SPRITES_35[1]?.url || "");
   const [customRefB64, setCustomRefB64] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -146,7 +145,7 @@ export default function ActionStudio() {
         referenceB64: await ensureBase64(activeRefDisplayUrl),
         steps: parseInt(steps) || 50,
         seed: seed ? parseInt(seed) : null,
-        enableF7Patch
+        enableF7Patch: false
       });
 
       if (res.status === "success") {
@@ -184,7 +183,7 @@ export default function ActionStudio() {
         referenceB64: await ensureBase64(activeRefDisplayUrl),
         steps: parseInt(steps) || 50,
         seed: seed ? parseInt(seed) : 42,
-        enableF7Patch
+        enableF7Patch: false
       });
 
       if (res.status === "success") {
@@ -225,14 +224,14 @@ export default function ActionStudio() {
   };
 
   return (
-    <div style={{ padding: "2rem", maxWidth: 1200, margin: "0 auto", color: "#f1f5f9" }}>
+    <div style={{ padding: "1.25rem", maxWidth: 1080, margin: "0 auto", color: "#f1f5f9" }}>
       {/* Header Banner */}
       <div style={{
         background: "linear-gradient(135deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.95) 100%)",
         border: "1px solid rgba(148, 163, 184, 0.15)",
-        borderRadius: 14,
-        padding: "1.75rem",
-        marginBottom: "2rem",
+        borderRadius: 12,
+        padding: "1.25rem 1.4rem",
+        marginBottom: "1.25rem",
         boxShadow: "0 8px 32px rgba(0, 0, 0, 0.35)",
         backdropFilter: "blur(12px)"
       }}>
@@ -327,57 +326,80 @@ export default function ActionStudio() {
 
       {/* TAB 1: STUDIO */}
       {activeTab === "studio" && (
-        <div style={{ display: "grid", gridTemplateColumns: "1.1fr 1.3fr", gap: "2rem" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1.1fr", gap: "1.25rem", alignItems: "start" }}>
           {/* Controls Column */}
           <div style={{
             background: "rgba(30, 41, 59, 0.6)",
             border: "1px solid rgba(148, 163, 184, 0.15)",
             borderRadius: 12,
-            padding: "1.5rem"
+            padding: "1.15rem"
           }}>
-            <h3 style={{ margin: "0 0 1.25rem 0", fontSize: 17, fontWeight: 600, color: "#e2e8f0" }}>
-              1. Reference & Conditioning
+            <h3 style={{ margin: "0 0 0.9rem 0", fontSize: 16, fontWeight: 600, color: "#e2e8f0" }}>
+              Reference &amp; Conditioning
             </h3>
 
-            {/* Step 1: Reference Sprite Picker */}
-            <div style={{ marginBottom: "1.5rem" }}>
-              <label style={{ display: "block", fontSize: 13, color: "#94a3b8", marginBottom: "0.5rem", fontWeight: 600 }}>
-                STEP 1: SELECT REFERENCE FRONT-FACING SPRITE
+            {/* Reference Character Dropdown */}
+            <div style={{ marginBottom: "1rem" }}>
+              <label style={{ display: "block", fontSize: 12, color: "#94a3b8", marginBottom: "0.4rem", fontWeight: 600 }}>
+                Reference Character (Dataset)
               </label>
-              <div style={{ display: "flex", gap: "0.5rem", overflowX: "auto", paddingBottom: "0.5rem", marginBottom: "0.75rem" }}>
-                {SAMPLE_SPRITES_35.map((spr) => (
+              <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", marginBottom: "0.55rem" }}>
+                <select
+                  value={selectedRef === "custom" ? "__custom__" : selectedRef}
+                  onChange={(e) => {
+                    if (e.target.value !== "__custom__") {
+                      setSelectedRef(e.target.value);
+                      setCustomRefB64(null);
+                    }
+                  }}
+                  style={{
+                    flex: 1,
+                    padding: "0.55rem 0.7rem",
+                    borderRadius: 8,
+                    border: "1px solid rgba(148, 163, 184, 0.25)",
+                    background: "rgba(15, 23, 42, 0.85)",
+                    color: "#f1f5f9",
+                    fontSize: 13
+                  }}
+                >
+                  {SAMPLE_SPRITES_35.map((spr, idx) => (
+                    <option key={spr.id} value={spr.url}>
+                      {spr.label || `Character #${idx + 1}`}
+                    </option>
+                  ))}
+                  {selectedRef === "custom" && (
+                    <option value="__custom__">Custom Uploaded Sprite</option>
+                  )}
+                </select>
+                {activeRefDisplayUrl && (
                   <img
-                    key={spr.id}
-                    src={spr.url}
-                    alt={spr.label}
-                    onClick={() => { setSelectedRef(spr.url); setCustomRefB64(null); }}
+                    src={activeRefDisplayUrl}
+                    alt="Selected character"
                     style={{
-                      width: 48,
-                      height: 48,
+                      width: 40,
+                      height: 40,
                       objectFit: "contain",
                       imageRendering: "pixelated",
                       background: "rgba(15, 23, 42, 0.8)",
-                      borderRadius: 8,
-                      cursor: "pointer",
-                      border: selectedRef === spr.url ? "2px solid #6366f1" : "1px solid rgba(148, 163, 184, 0.2)",
+                      borderRadius: 6,
+                      border: "1px solid rgba(148, 163, 184, 0.25)",
                       padding: 2,
                       flexShrink: 0
                     }}
-                    title={spr.label}
                   />
-                ))}
+                )}
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
                 <label style={{
                   background: "rgba(51, 65, 85, 0.5)",
                   border: "1px dashed rgba(148, 163, 184, 0.3)",
-                  padding: "0.45rem 0.9rem",
+                  padding: "0.4rem 0.8rem",
                   borderRadius: 6,
                   fontSize: 12,
                   cursor: "pointer",
                   color: "#cbd5e1"
                 }}>
-                  📁 Upload Custom Character Sprite PNG
+                  📁 Upload Custom Character PNG
                   <input type="file" accept="image/*" onChange={handleCustomUpload} style={{ display: "none" }} />
                 </label>
                 {selectedRef === "custom" && (
@@ -386,18 +408,18 @@ export default function ActionStudio() {
               </div>
             </div>
 
-            {/* Step 2: Action Selection (Only Idle and Walk) */}
-            <div style={{ marginBottom: "1.5rem" }}>
-              <label style={{ display: "block", fontSize: 13, color: "#94a3b8", marginBottom: "0.5rem", fontWeight: 600 }}>
-                STEP 2: SELECT ACTION CLASS
+            {/* Action Selection (Idle or Walk) */}
+            <div style={{ marginBottom: "1rem" }}>
+              <label style={{ display: "block", fontSize: 12, color: "#94a3b8", marginBottom: "0.4rem", fontWeight: 600 }}>
+                Action Class
               </label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
                 <button
                   type="button"
                   onClick={() => { setAction("idle"); setPoseId(0); }}
                   style={{
-                    padding: "0.85rem",
-                    borderRadius: 10,
+                    padding: "0.65rem",
+                    borderRadius: 8,
                     border: action === "idle" ? "2px solid #6366f1" : "1px solid rgba(148, 163, 184, 0.2)",
                     background: action === "idle" ? "rgba(99, 102, 241, 0.25)" : "rgba(15, 23, 42, 0.6)",
                     color: action === "idle" ? "#a5b4fc" : "#94a3b8",
@@ -407,17 +429,17 @@ export default function ActionStudio() {
                     alignItems: "center",
                     justifyContent: "center",
                     gap: 8,
-                    fontSize: 14
+                    fontSize: 13
                   }}
                 >
-                  <span>🧍</span> Idle Stance (0)
+                  <span>🧍</span> Idle Stance
                 </button>
                 <button
                   type="button"
                   onClick={() => setAction("walk")}
                   style={{
-                    padding: "0.85rem",
-                    borderRadius: 10,
+                    padding: "0.65rem",
+                    borderRadius: 8,
                     border: action === "walk" ? "2px solid #10b981" : "1px solid rgba(148, 163, 184, 0.2)",
                     background: action === "walk" ? "rgba(16, 185, 129, 0.25)" : "rgba(15, 23, 42, 0.6)",
                     color: action === "walk" ? "#6ee7b7" : "#94a3b8",
@@ -427,62 +449,56 @@ export default function ActionStudio() {
                     alignItems: "center",
                     justifyContent: "center",
                     gap: 8,
-                    fontSize: 14
+                    fontSize: 13
                   }}
                 >
-                  <span>🏃</span> South Walk (1)
+                  <span>🏃</span> South Walk
                 </button>
               </div>
             </div>
 
-            {/* Step 3: Pose Selection */}
+            {/* Pose Selection Dropdown */}
             {action === "walk" ? (
-              <div style={{ marginBottom: "1.5rem" }}>
-                <label style={{ display: "block", fontSize: 13, color: "#94a3b8", marginBottom: "0.5rem", fontWeight: 600 }}>
-                  STEP 3: SELECT WALKING POSE FRAME (F1–F8)
+              <div style={{ marginBottom: "1rem" }}>
+                <label style={{ display: "block", fontSize: 12, color: "#94a3b8", marginBottom: "0.4rem", fontWeight: 600 }}>
+                  Walking Pose Frame (F1–F8)
                 </label>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
-                  {POSE_OPTIONS_WALK.map((p) => {
-                    const isSelected = poseId === p.id;
-                    const isApex = p.id === 2 || p.id === 6;
-                    return (
-                      <div
-                        key={p.id}
-                        onClick={() => setPoseId(p.id)}
-                        style={{
-                          padding: "0.55rem 0.75rem",
-                          borderRadius: 8,
-                          cursor: "pointer",
-                          border: isSelected ? "2px solid #10b981" : "1px solid rgba(148, 163, 184, 0.2)",
-                          background: isSelected ? "rgba(16, 185, 129, 0.2)" : "rgba(15, 23, 42, 0.6)",
-                          color: isSelected ? "#6ee7b7" : "#cbd5e1"
-                        }}
-                      >
-                        <div style={{ fontSize: 13, fontWeight: 700, display: "flex", justifyContent: "space-between" }}>
-                          <span>{p.label}</span>
-                          {isApex && <span style={{ fontSize: 10, color: "#fbbf24", background: "rgba(251, 191, 36, 0.2)", padding: "1px 5px", borderRadius: 4 }}>APEX</span>}
-                        </div>
-                        <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
-                          {p.desc}
-                        </div>
-                      </div>
-                    );
-                  })}
+                <select
+                  value={poseId}
+                  onChange={(e) => setPoseId(Number(e.target.value))}
+                  style={{
+                    width: "100%",
+                    padding: "0.55rem 0.7rem",
+                    borderRadius: 8,
+                    border: "1px solid rgba(148, 163, 184, 0.25)",
+                    background: "rgba(15, 23, 42, 0.85)",
+                    color: "#f1f5f9",
+                    fontSize: 13
+                  }}
+                >
+                  {POSE_OPTIONS_WALK.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}{(p.id === 2 || p.id === 6) ? " (APEX)" : ""}
+                    </option>
+                  ))}
+                </select>
+                <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 4 }}>
+                  {POSE_OPTIONS_WALK.find((p) => p.id === poseId)?.desc}
                 </div>
               </div>
             ) : (
-              <div style={{ marginBottom: "1.5rem" }}>
-                <label style={{ display: "block", fontSize: 13, color: "#94a3b8", marginBottom: "0.5rem", fontWeight: 600 }}>
-                  STEP 3: POSE CONFIGURATION
+              <div style={{ marginBottom: "1rem" }}>
+                <label style={{ display: "block", fontSize: 12, color: "#94a3b8", marginBottom: "0.4rem", fontWeight: 600 }}>
+                  Pose Configuration
                 </label>
-                <div style={{ padding: "0.75rem", background: "rgba(15, 23, 42, 0.6)", borderRadius: 8, border: "1px solid rgba(148, 163, 184, 0.2)", fontSize: 13, color: "#cbd5e1" }}>
-                  Idle action supports <strong>Pose 0 (Neutral Standing Stance)</strong>. The model synthesizes the stationary grounded posture.
+                <div style={{ padding: "0.6rem 0.75rem", background: "rgba(15, 23, 42, 0.6)", borderRadius: 8, border: "1px solid rgba(148, 163, 184, 0.2)", fontSize: 12, color: "#cbd5e1" }}>
+                  Idle action uses <strong>Pose 0 (Neutral Standing Stance)</strong>.
                 </div>
               </div>
             )}
 
             {/* Inference Settings: Steps & Seed */}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", marginBottom: "1.5rem" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.85rem", marginBottom: "1rem" }}>
               <div>
                 <label style={{ display: "block", fontSize: 12, color: "#94a3b8", marginBottom: "0.3rem", fontWeight: 600 }}>
                   DDIM REVERSE STEPS
@@ -492,7 +508,7 @@ export default function ActionStudio() {
                   onChange={(e) => setSteps(Number(e.target.value))}
                   style={{
                     width: "100%",
-                    padding: "0.55rem",
+                    padding: "0.5rem",
                     borderRadius: 8,
                     border: "1px solid rgba(148, 163, 184, 0.2)",
                     background: "rgba(15, 23, 42, 0.8)",
@@ -516,7 +532,7 @@ export default function ActionStudio() {
                   onChange={(e) => setSeed(e.target.value)}
                   style={{
                     width: "100%",
-                    padding: "0.55rem 0.75rem",
+                    padding: "0.5rem 0.7rem",
                     borderRadius: 8,
                     border: "1px solid rgba(148, 163, 184, 0.2)",
                     background: "rgba(15, 23, 42, 0.8)",
@@ -525,34 +541,6 @@ export default function ActionStudio() {
                   }}
                 />
               </div>
-            </div>
-
-            {/* Experimental Bilateral Stride Mirror Patch Toggle */}
-            <div style={{
-              background: enableF7Patch ? "rgba(16, 185, 129, 0.15)" : "rgba(15, 23, 42, 0.6)",
-              border: enableF7Patch ? "1px solid rgba(16, 185, 129, 0.4)" : "1px solid rgba(148, 163, 184, 0.2)",
-              borderRadius: 8,
-              padding: "0.65rem 0.85rem",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginBottom: "0.85rem",
-              transition: "all 0.15s ease"
-            }}>
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: enableF7Patch ? "#34d399" : "#cbd5e1" }}>
-                  Bilateral F7 Stride Mirror Patch (Beta)
-                </div>
-                <div style={{ fontSize: 10, color: "#94a3b8" }}>
-                  Feathered mirror from F3 left-apex to address 38.9% right-stride compression.
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={enableF7Patch}
-                onChange={(e) => setEnableF7Patch(e.target.checked)}
-                style={{ width: 16, height: 16, accentColor: "#10b981", cursor: "pointer" }}
-              />
             </div>
 
             {/* Action Buttons */}
@@ -632,13 +620,13 @@ export default function ActionStudio() {
             background: "rgba(30, 41, 59, 0.6)",
             border: "1px solid rgba(148, 163, 184, 0.15)",
             borderRadius: 12,
-            padding: "1.5rem",
+            padding: "1.15rem",
             display: "flex",
             flexDirection: "column"
           }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.25rem" }}>
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 600, color: "#e2e8f0" }}>
-                2. Generated Output & Comparison
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.9rem" }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: "#e2e8f0" }}>
+                Generated Output &amp; Comparison
               </h3>
               {resultMetadata && (
                 <span style={{ fontSize: 12, color: "#10b981", fontWeight: 600, background: "rgba(16, 185, 129, 0.15)", padding: "3px 8px", borderRadius: 12 }}>
@@ -651,21 +639,21 @@ export default function ActionStudio() {
             <div style={{
               display: "grid",
               gridTemplateColumns: "1fr 1fr",
-              gap: "1.5rem",
+              gap: "1rem",
               background: "rgba(15, 23, 42, 0.8)",
               border: "1px solid rgba(148, 163, 184, 0.1)",
               borderRadius: 10,
-              padding: "1.5rem",
-              marginBottom: "1.5rem"
+              padding: "1rem",
+              marginBottom: "1rem"
             }}>
               {/* Reference Sprite */}
               <div style={{ textAlign: "center" }}>
-                <span style={{ fontSize: 12, color: "#94a3b8", fontWeight: 600, display: "block", marginBottom: 8 }}>
+                <span style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, display: "block", marginBottom: 6 }}>
                   INPUT REFERENCE SPRITE (64×64)
                 </span>
                 <div style={{
-                  width: 140,
-                  height: 140,
+                  width: 112,
+                  height: 112,
                   margin: "0 auto",
                   background: "radial-gradient(circle, rgba(51,65,85,0.4) 0%, rgba(15,23,42,0.8) 100%)",
                   borderRadius: 10,
@@ -678,7 +666,7 @@ export default function ActionStudio() {
                     <img
                       src={activeRefDisplayUrl}
                       alt="Reference"
-                      style={{ width: 96, height: 96, objectFit: "contain", imageRendering: "pixelated" }}
+                      style={{ width: 80, height: 80, objectFit: "contain", imageRendering: "pixelated" }}
                     />
                   ) : (
                     <span style={{ color: "#64748b", fontSize: 12 }}>No Reference</span>
@@ -688,12 +676,12 @@ export default function ActionStudio() {
 
               {/* Generated Sprite */}
               <div style={{ textAlign: "center" }}>
-                <span style={{ fontSize: 12, color: "#6ee7b7", fontWeight: 600, display: "block", marginBottom: 8 }}>
+                <span style={{ fontSize: 11, color: "#6ee7b7", fontWeight: 600, display: "block", marginBottom: 6 }}>
                   DIFFUSED {resultMetadata?.pose_name?.toUpperCase() || `${action.toUpperCase()} POSE`}
                 </span>
                 <div style={{
-                  width: 140,
-                  height: 140,
+                  width: 112,
+                  height: 112,
                   margin: "0 auto",
                   background: "radial-gradient(circle, rgba(99,102,241,0.15) 0%, rgba(15,23,42,0.8) 100%)",
                   borderRadius: 10,
@@ -706,7 +694,7 @@ export default function ActionStudio() {
                     <img
                       src={resultSpriteB64}
                       alt="Synthesized Action"
-                      style={{ width: 96, height: 96, objectFit: "contain", imageRendering: "pixelated" }}
+                      style={{ width: 80, height: 80, objectFit: "contain", imageRendering: "pixelated" }}
                     />
                   ) : (
                     <span style={{ color: "#64748b", fontSize: 12 }}>Awaiting Generation</span>

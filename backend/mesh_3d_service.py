@@ -412,65 +412,145 @@ def _part_shield_boss() -> trimesh.Trimesh:
     return m
 
 
-def _part_pistol_body() -> trimesh.Trimesh:
-    m = _beveled_box([0.10, 0.14, 0.52], bevel=0.016)
-    m.apply_translation([0.0, 0.14, 0.04])
-    return m
+def _part_pistol_slide() -> trimesh.Trimesh:
+    """Merged upper pistol assembly: chamfered slide, sights, and protruding barrel."""
+    slide = _beveled_box([0.068, 0.088, 0.48], bevel=0.012)
+    slide.apply_translation([0.0, 0.165, 0.03])
+
+    top_ridge = _beveled_box([0.046, 0.022, 0.45], bevel=0.006)
+    top_ridge.apply_translation([0.0, 0.208, 0.03])
+
+    barrel = _lathe_profile([(0.020, 0.0), (0.020, 0.12), (0.022, 0.135), (0.0, 0.135)], sections=24)
+    barrel.apply_transform(trimesh.transformations.rotation_matrix(np.pi * 0.5, [1, 0, 0]))
+    barrel.apply_translation([0.0, 0.165, 0.23])
+
+    front_sight = _beveled_box([0.012, 0.024, 0.024], bevel=0.003)
+    front_sight.apply_translation([0.0, 0.225, 0.235])
+
+    rear_l = _beveled_box([0.014, 0.022, 0.022], bevel=0.003)
+    rear_l.apply_translation([-0.016, 0.224, -0.175])
+    rear_r = _beveled_box([0.014, 0.022, 0.022], bevel=0.003)
+    rear_r.apply_translation([0.016, 0.224, -0.175])
+
+    return trimesh.util.concatenate([slide, top_ridge, barrel, front_sight, rear_l, rear_r])
 
 
-def _part_pistol_barrel() -> trimesh.Trimesh:
-    m = _lathe_profile([(0.032, 0.0), (0.032, 0.30), (0.036, 0.32), (0.0, 0.32)], sections=32)
-    m.apply_transform(trimesh.transformations.rotation_matrix(np.pi * 0.5, [1, 0, 0]))
-    m.apply_translation([0.0, 0.16, 0.24])
-    return m
+def _part_pistol_frame() -> trimesh.Trimesh:
+    """Merged lower pistol frame: dust cover rail, beavertail, angled grip, mag base, and trigger guard."""
+    lower = _beveled_box([0.064, 0.056, 0.45], bevel=0.010)
+    lower.apply_translation([0.0, 0.105, 0.03])
+
+    beavertail = _beveled_box([0.050, 0.030, 0.08], bevel=0.008)
+    beavertail.apply_translation([0.0, 0.115, -0.21])
+
+    grip = _beveled_box([0.064, 0.27, 0.115], bevel=0.012)
+    grip.apply_transform(trimesh.transformations.rotation_matrix(0.26, [1, 0, 0]))
+    grip.apply_translation([0.0, -0.02, -0.145])
+
+    mag_plate = _beveled_box([0.070, 0.026, 0.125], bevel=0.006)
+    mag_plate.apply_transform(trimesh.transformations.rotation_matrix(0.26, [1, 0, 0]))
+    mag_plate.apply_translation([0.0, -0.155, -0.180])
+
+    guard_bot = _beveled_box([0.026, 0.018, 0.14], bevel=0.004)
+    guard_bot.apply_translation([0.0, 0.015, -0.02])
+    guard_front = _beveled_box([0.026, 0.075, 0.020], bevel=0.004)
+    guard_front.apply_translation([0.0, 0.052, 0.045])
+    trigger = _beveled_box([0.014, 0.045, 0.016], bevel=0.003)
+    trigger.apply_transform(trimesh.transformations.rotation_matrix(-0.25, [1, 0, 0]))
+    trigger.apply_translation([0.0, 0.060, -0.025])
+
+    return trimesh.util.concatenate([lower, beavertail, grip, mag_plate, guard_bot, guard_front, trigger])
 
 
-def _part_pistol_grip() -> trimesh.Trimesh:
-    m = _beveled_box([0.09, 0.28, 0.13], bevel=0.015)
-    m.apply_transform(trimesh.transformations.rotation_matrix(0.24, [1, 0, 0]))
-    m.apply_translation([0.0, -0.03, -0.14])
-    return m
+def _part_rifle_body() -> trimesh.Trimesh:
+    """Merged AK-47 metal body: stamped receiver, dust cover, sights, gas tube, barrel, muzzle brake, trigger, & banana mag."""
+    receiver = _beveled_box([0.088, 0.115, 0.50], bevel=0.012)
+    receiver.apply_translation([0.0, 0.115, -0.02])
+
+    dust_cover = _beveled_box([0.078, 0.050, 0.46], bevel=0.014)
+    dust_cover.apply_translation([0.0, 0.182, -0.03])
+
+    rear_sight = _beveled_box([0.044, 0.035, 0.08], bevel=0.005)
+    rear_sight.apply_translation([0.0, 0.215, 0.16])
+
+    bolt_handle = _beveled_box([0.045, 0.020, 0.026], bevel=0.005)
+    bolt_handle.apply_translation([0.058, 0.155, 0.08])
+
+    barrel = _lathe_profile([(0.022, 0.0), (0.020, 0.56), (0.017, 0.64), (0.0, 0.64)], sections=24)
+    barrel.apply_transform(trimesh.transformations.rotation_matrix(np.pi * 0.5, [1, 0, 0]))
+    barrel.apply_translation([0.0, 0.135, 0.22])
+
+    muzzle = _lathe_profile([(0.024, 0.0), (0.026, 0.06), (0.018, 0.07), (0.0, 0.07)], sections=24)
+    muzzle.apply_transform(trimesh.transformations.rotation_matrix(np.pi * 0.5, [1, 0, 0]))
+    muzzle.apply_translation([0.0, 0.135, 0.84])
+
+    gas_tube = _lathe_profile([(0.019, 0.0), (0.019, 0.38), (0.0, 0.38)], sections=20)
+    gas_tube.apply_transform(trimesh.transformations.rotation_matrix(np.pi * 0.5, [1, 0, 0]))
+    gas_tube.apply_translation([0.0, 0.190, 0.22])
+
+    gas_block = _beveled_box([0.044, 0.085, 0.055], bevel=0.006)
+    gas_block.apply_translation([0.0, 0.162, 0.585])
+
+    front_tower = _beveled_box([0.034, 0.095, 0.042], bevel=0.004)
+    front_tower.apply_translation([0.0, 0.175, 0.78])
+    hood_l = _beveled_box([0.008, 0.042, 0.028], bevel=0.002)
+    hood_l.apply_translation([-0.014, 0.225, 0.78])
+    hood_r = _beveled_box([0.008, 0.042, 0.028], bevel=0.002)
+    hood_r.apply_translation([0.014, 0.225, 0.78])
+
+    clean_rod = _lathe_profile([(0.007, 0.0), (0.007, 0.56), (0.0, 0.56)], sections=12)
+    clean_rod.apply_transform(trimesh.transformations.rotation_matrix(np.pi * 0.5, [1, 0, 0]))
+    clean_rod.apply_translation([0.0, 0.105, 0.22])
+
+    guard_bot = _beveled_box([0.026, 0.014, 0.12], bevel=0.003)
+    guard_bot.apply_translation([0.0, 0.018, -0.07])
+    guard_front = _beveled_box([0.026, 0.055, 0.016], bevel=0.003)
+    guard_front.apply_translation([0.0, 0.045, -0.015])
+    trigger = _beveled_box([0.012, 0.040, 0.014], bevel=0.002)
+    trigger.apply_transform(trimesh.transformations.rotation_matrix(-0.25, [1, 0, 0]))
+    trigger.apply_translation([0.0, 0.048, -0.07])
+
+    parts = [
+        receiver, dust_cover, rear_sight, bolt_handle,
+        barrel, muzzle, gas_tube, gas_block,
+        front_tower, hood_l, hood_r, clean_rod,
+        guard_bot, guard_front, trigger,
+    ]
+    # Iconic curved AK-47 banana magazine
+    for dy, dz, ang in [(0.02, 0.08, -0.18), (-0.06, 0.105, -0.32), (-0.14, 0.140, -0.46), (-0.215, 0.185, -0.58)]:
+        seg = _beveled_box([0.056, 0.105, 0.105], bevel=0.009)
+        seg.apply_transform(trimesh.transformations.rotation_matrix(ang, [1, 0, 0]))
+        seg.apply_translation([0.0, dy, dz])
+        parts.append(seg)
+
+    return trimesh.util.concatenate(parts)
 
 
-def _part_pistol_trigger_guard() -> trimesh.Trimesh:
-    b1 = _beveled_box([0.04, 0.025, 0.16], bevel=0.006)
-    b1.apply_translation([0.0, 0.01, -0.01])
-    b2 = _beveled_box([0.04, 0.08, 0.025], bevel=0.006)
-    b2.apply_translation([0.0, 0.045, 0.065])
-    return trimesh.util.concatenate([b1, b2])
+def _part_rifle_furniture() -> trimesh.Trimesh:
+    """Merged AK-47 wooden furniture: sloped buttstock, upper/lower handguards, and pistol grip."""
+    stock_neck = _beveled_box([0.072, 0.105, 0.16], bevel=0.012)
+    stock_neck.apply_transform(trimesh.transformations.rotation_matrix(-0.10, [1, 0, 0]))
+    stock_neck.apply_translation([0.0, 0.105, -0.30])
 
+    stock_mid = _beveled_box([0.068, 0.135, 0.20], bevel=0.012)
+    stock_mid.apply_transform(trimesh.transformations.rotation_matrix(-0.12, [1, 0, 0]))
+    stock_mid.apply_translation([0.0, 0.078, -0.46])
 
-def _part_rifle_receiver() -> trimesh.Trimesh:
-    m = _beveled_box([0.11, 0.15, 0.56], bevel=0.018)
-    m.apply_translation([0.0, 0.12, 0.0])
-    return m
+    stock_butt = _beveled_box([0.064, 0.165, 0.16], bevel=0.012)
+    stock_butt.apply_transform(trimesh.transformations.rotation_matrix(-0.08, [1, 0, 0]))
+    stock_butt.apply_translation([0.0, 0.052, -0.61])
 
+    hg_low = _beveled_box([0.084, 0.068, 0.28], bevel=0.015)
+    hg_low.apply_translation([0.0, 0.125, 0.36])
 
-def _part_rifle_barrel() -> trimesh.Trimesh:
-    m = _lathe_profile([(0.028, 0.0), (0.028, 0.52), (0.0, 0.52)], sections=32)
-    m.apply_transform(trimesh.transformations.rotation_matrix(np.pi * 0.5, [1, 0, 0]))
-    m.apply_translation([0.0, 0.14, 0.25])
-    return m
+    hg_up = _beveled_box([0.068, 0.044, 0.26], bevel=0.012)
+    hg_up.apply_translation([0.0, 0.188, 0.36])
 
+    grip = _beveled_box([0.064, 0.22, 0.085], bevel=0.012)
+    grip.apply_transform(trimesh.transformations.rotation_matrix(0.32, [1, 0, 0]))
+    grip.apply_translation([0.0, -0.035, -0.19])
 
-def _part_rifle_stock() -> trimesh.Trimesh:
-    m = _beveled_box([0.09, 0.17, 0.42], bevel=0.018)
-    m.apply_translation([0.0, 0.09, -0.45])
-    return m
-
-
-def _part_rifle_grip() -> trimesh.Trimesh:
-    m = _beveled_box([0.08, 0.24, 0.10], bevel=0.014)
-    m.apply_transform(trimesh.transformations.rotation_matrix(0.24, [1, 0, 0]))
-    m.apply_translation([0.0, -0.04, -0.18])
-    return m
-
-
-def _part_rifle_magazine() -> trimesh.Trimesh:
-    m = _beveled_box([0.07, 0.26, 0.11], bevel=0.012)
-    m.apply_transform(trimesh.transformations.rotation_matrix(-0.18, [1, 0, 0]))
-    m.apply_translation([0.0, -0.06, 0.08])
-    return m
+    return trimesh.util.concatenate([stock_neck, stock_mid, stock_butt, hg_low, hg_up, grip])
 
 
 def _part_chest_body() -> trimesh.Trimesh:
@@ -605,24 +685,19 @@ PROP_TEMPLATES: Dict[str, Dict] = {
         },
     },
     "pistol": {
-        "name": "Sidearm Pistol",
-        "description": "Beveled receiver, 32-seg barrel, angled grip, and trigger guard",
+        "name": "Tactical Pistol",
+        "description": "Merged steel slide & barrel with contoured polymer frame & grip",
         "parts": {
-            "body": {"builder": _part_pistol_body, "default_material": "steel", "uv_world_size": 0.45},
-            "barrel": {"builder": _part_pistol_barrel, "default_material": "steel", "uv_world_size": 0.35},
-            "grip": {"builder": _part_pistol_grip, "default_material": "plastic_rubber", "uv_world_size": 0.30},
-            "trigger_guard": {"builder": _part_pistol_trigger_guard, "default_material": "steel", "uv_world_size": 0.30},
+            "slide": {"builder": _part_pistol_slide, "default_material": "steel", "uv_world_size": 0.45},
+            "frame": {"builder": _part_pistol_frame, "default_material": "plastic_rubber", "uv_world_size": 0.35},
         },
     },
     "rifle": {
-        "name": "Tactical Rifle",
-        "description": "Beveled receiver, 32-seg barrel, stock, grip, and magazine",
+        "name": "AK-47 Assault Rifle",
+        "description": "Merged AK-47 stamped metal body & banana mag with wooden stock & handguard",
         "parts": {
-            "receiver": {"builder": _part_rifle_receiver, "default_material": "steel", "uv_world_size": 0.45},
-            "barrel": {"builder": _part_rifle_barrel, "default_material": "steel", "uv_world_size": 0.45},
-            "stock": {"builder": _part_rifle_stock, "default_material": "wood", "uv_world_size": 0.55},
-            "grip": {"builder": _part_rifle_grip, "default_material": "plastic_rubber", "uv_world_size": 0.35},
-            "magazine": {"builder": _part_rifle_magazine, "default_material": "steel", "uv_world_size": 0.35},
+            "body": {"builder": _part_rifle_body, "default_material": "steel", "uv_world_size": 0.55},
+            "furniture": {"builder": _part_rifle_furniture, "default_material": "wood", "uv_world_size": 0.50},
         },
     },
     "chest": {
@@ -1003,18 +1078,23 @@ TEMPLATE_SYNONYMS = {
     "box": "crate",
     "blade": "sword", "longsword": "sword",
     "knife": "dagger",
-    "gun": "pistol", "handgun": "pistol",
+    "gun": "pistol", "handgun": "pistol", "ak": "rifle", "ak47": "rifle", "assault": "rifle",
 }
 
 PART_SYNONYMS = {
     "edge": "blade", "blade": "blade",
-    "hilt": "grip", "handle": "grip", "grip": "grip",
+    "hilt": ("grip", "frame", "furniture", "handle"),
+    "handle": ("handle", "grip", "frame", "furniture"),
+    "grip": ("grip", "frame", "furniture", "handle"),
     "crossguard": "guard", "guard": "guard",
     "pommel": "pommel",
     "head": "head", "binding": "binding", "wrap": "binding",
     "board": "board", "face": "board", "rim": "rim", "trim": "rim", "boss": "boss",
-    "body": "body", "slide": "body", "barrel": "barrel", "trigger": "trigger_guard",
-    "receiver": "receiver", "stock": "stock", "mag": "magazine", "magazine": "magazine",
+    "body": "body", "slide": "slide", "frame": "frame",
+    "barrel": ("slide", "body"),
+    "trigger": "frame",
+    "receiver": "body", "mag": "body", "magazine": "body", "muzzle": "body",
+    "stock": "furniture", "handguard": "furniture", "furniture": "furniture",
     "lid": "lid", "top": "lid", "bands": "bands", "straps": "bands", "lock": "lock", "clasp": "lock",
     "staves": "staves", "hoops": "hoops", "panels": "panels", "braces": "braces",
     "base": "base", "shaft": "shaft", "column": "shaft", "capital": "capital", "tile": "tile", "floor": "tile", "wall": "tile",
@@ -1075,8 +1155,10 @@ def parse_prompt_to_part_assignments(prompt: str, template: str = "auto", transf
             assigned = False
             for offset in (1, 2):
                 if idx + offset < len(tokens):
-                    p_cand = PART_SYNONYMS.get(tokens[idx + offset])
-                    if p_cand and p_cand in valid_parts:
+                    p_raw = PART_SYNONYMS.get(tokens[idx + offset])
+                    cands = p_raw if isinstance(p_raw, tuple) else ((p_raw,) if p_raw else ())
+                    p_cand = next((c for c in cands if c in valid_parts), None)
+                    if p_cand:
                         assignments[p_cand] = mat
                         explicit_parts.add(p_cand)
                         assigned = True

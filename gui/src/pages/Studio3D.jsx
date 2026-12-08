@@ -75,6 +75,7 @@ export default function Studio3D() {
 
   const [debugView, setDebugView] = useState('lit'); // 'lit' | 'albedo' | 'normal' | 'mr' | 'wireframe'
   const [autoRotate, setAutoRotate] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [loading, setLoading] = useState(false);
   const [partLoading, setPartLoading] = useState(false);
   const [error, setError] = useState('');
@@ -511,12 +512,12 @@ export default function Studio3D() {
     <div className="page-container">
       <div className="page-header">
         <div>
-          <h1>🧊 3D Part-Texturing Studio</h1>
+          <h1>🧊 3D Asset Studio</h1>
           <p className="page-subtitle">
-            Parametric multi-part 3D templates with per-part Texture cDCGAN materials &amp; colour editor.
+            Describe a 3D game prop or pick a template, then click any part to apply AI-generated materials.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <span
             style={{
               fontSize: 11,
@@ -528,14 +529,14 @@ export default function Studio3D() {
               border: `1px solid ${weightsMode === 'trained' ? '#10b981' : '#f59e0b'}`,
             }}
           >
-            weights: {weightsMode}
+            {weightsMode === 'trained' ? 'AI Texture Model Ready' : 'Fallback Mode'}
           </span>
           <button
             className="chip"
             onClick={() => setMode('prop')}
             style={mode === 'prop' ? { background: 'rgba(99, 102, 241, 0.25)', color: '#fff', borderColor: '#6366f1' } : {}}
           >
-            ⚔️ Part-Based 3D Props
+            ⚔️ 3D Props
           </button>
           <button
             className="chip"
@@ -547,20 +548,20 @@ export default function Studio3D() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '400px 1fr', gap: '1.25rem', alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '380px 1fr', gap: '1.15rem', alignItems: 'start' }}>
         {/* Left Controls */}
         <div className="card" style={{ padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '85vh', overflowY: 'auto' }}>
           {mode === 'prop' ? (
             <>
               <form onSubmit={handlePromptGenerate} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <label style={{ fontSize: 12, fontWeight: 600, color: '#cbd5e1' }}>Prompt (Lexicon + Colour Parser)</label>
+                <label style={{ fontSize: 12, fontWeight: 600, color: '#cbd5e1' }}>Describe Your 3D Prop</label>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <input
                     type="text"
                     value={prompt}
                     onChange={(e) => setPrompt(e.target.value)}
-                    placeholder="pink coloured steel wall"
-                    style={{ flex: 1, padding: '0.45rem 0.65rem', borderRadius: 6, background: '#0f172a', color: '#f8fafc', border: '1px solid #334155', fontSize: 12 }}
+                    placeholder="e.g. wooden ak47, golden shield, steel sword"
+                    style={{ flex: 1, minWidth: 0, padding: '0.45rem 0.65rem', borderRadius: 6, background: '#0f172a', color: '#f8fafc', border: '1px solid #334155', fontSize: 12 }}
                   />
                   <button type="submit" className="btn-primary" disabled={loading} style={{ padding: '0.45rem 0.85rem', fontSize: 12 }}>
                     {loading ? '...' : 'Build'}
@@ -568,42 +569,41 @@ export default function Studio3D() {
                 </div>
                 {parsedChips && (
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 11 }}>
-                    <span className="chip" style={{ padding: '2px 8px' }}>template: <strong>{parsedChips.template}</strong></span>
-                    <span className="chip" style={{ padding: '2px 8px' }}>material: <strong>{parsedChips.primary_material}</strong></span>
-                    <span className="chip" style={{ padding: '2px 8px' }}>colour: <strong>{parsedChips.color_name || 'none'}</strong></span>
+                    <span className="chip" style={{ padding: '2px 8px' }}>Prop: <strong>{parsedChips.template}</strong></span>
+                    <span className="chip" style={{ padding: '2px 8px' }}>Material: <strong>{parsedChips.primary_material}</strong></span>
+                    {parsedChips.color_name && (
+                      <span className="chip" style={{ padding: '2px 8px' }}>Colour: <strong>{parsedChips.color_name}</strong></span>
+                    )}
                   </div>
                 )}
               </form>
 
-              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                <select
-                  value={selectedTemplate}
-                  onChange={(e) => {
-                    setSelectedTemplate(e.target.value);
-                    handleBuildPreset(e.target.value);
-                  }}
-                  style={{ flex: 1, padding: '0.4rem', borderRadius: 6, background: '#0f172a', color: '#f8fafc', border: '1px solid #334155', fontSize: 12 }}
-                >
-                  {Object.entries(templates).map(([tid, meta]) => (
-                    <option key={tid} value={tid}>{meta.name}</option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  value={seed}
-                  onChange={(e) => setSeed(e.target.value)}
-                  style={{ width: 68, padding: '0.4rem', borderRadius: 6, background: '#0f172a', color: '#f8fafc', border: '1px solid #334155', fontSize: 12 }}
-                />
-                <button type="button" className="chip" onClick={() => handleBuildPreset(selectedTemplate)} disabled={loading}>
-                  Load
-                </button>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8' }}>Or Choose a 3D Template</label>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <select
+                    value={selectedTemplate}
+                    onChange={(e) => {
+                      setSelectedTemplate(e.target.value);
+                      handleBuildPreset(e.target.value);
+                    }}
+                    style={{ flex: 1, padding: '0.45rem', borderRadius: 6, background: '#0f172a', color: '#f8fafc', border: '1px solid #334155', fontSize: 12 }}
+                  >
+                    {Object.entries(templates).map(([tid, meta]) => (
+                      <option key={tid} value={tid}>{meta.name}</option>
+                    ))}
+                  </select>
+                  <button type="button" className="chip" onClick={() => handleBuildPreset(selectedTemplate)} disabled={loading}>
+                    Load
+                  </button>
+                </div>
               </div>
 
               {propAsset && (
                 <>
                   <div style={{ borderTop: '1px solid #1e293b', paddingTop: 8 }}>
                     <div style={{ fontSize: 12, fontWeight: 700, color: '#e2e8f0', marginBottom: 5 }}>
-                      Parts ({propAsset.parts.length}) — Click in 3D or below
+                      Select Part ({propAsset.parts.length}) — Click on 3D Model or Here
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
                       {propAsset.parts.map((p) => {
@@ -627,17 +627,17 @@ export default function Studio3D() {
                     </div>
                   </div>
 
-                  <div style={{ borderTop: '1px solid #1e293b', paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 7 }}>
+                  <div style={{ borderTop: '1px solid #1e293b', paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ fontSize: 12, fontWeight: 700, color: '#38bdf8' }}>
-                        Selected Part: {selectedPart}
+                        Editing: {selectedPart}
                       </span>
                       <button
                         type="button"
                         className="chip"
                         onClick={() => setLockedParts((l) => ({ ...l, [selectedPart]: !l[selectedPart] }))}
                       >
-                        {lockedParts[selectedPart] ? '🔓 Unlock' : '🔒 Lock'}
+                        {lockedParts[selectedPart] ? '🔓 Unlock Part' : '🔒 Lock Part'}
                       </button>
                     </div>
 
@@ -684,7 +684,7 @@ export default function Studio3D() {
                           onClick={() => handleTexturePart(presetSeed)}
                           style={activePartData?.seed_used === presetSeed ? { background: 'rgba(16, 185, 129, 0.25)', borderColor: '#10b981', color: '#fff' } : {}}
                         >
-                          Variant {idx + 1}
+                          Style {idx + 1}
                         </button>
                       ))}
                       <button
@@ -693,98 +693,9 @@ export default function Studio3D() {
                         disabled={partLoading || !!lockedParts[selectedPart]}
                         onClick={() => handleTexturePart(Math.floor(Math.random() * 100000))}
                       >
-                        🎲 Random (gated)
+                        🎲 Random
                       </button>
                     </div>
-
-                    {/* P1 Surface Sliders */}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, fontSize: 10, color: '#94a3b8' }}>
-                      <label title="Surface relief height: 0 = flat, 0.3 = subtle grain, 1.0 = deep bump">
-                        Bump ({bumpScale.toFixed(2)})
-                        <input type="range" min="0" max="1" step="0.05" value={bumpScale} onChange={(e) => setBumpScale(Number(e.target.value))} style={{ width: '100%' }} />
-                      </label>
-                      <label title="Matte vs shiny: 0.05 = mirror glossy, 0.45 = brushed metal, 0.85 = matte stone/wood">
-                        Rough ({roughnessVal.toFixed(2)})
-                        <input type="range" min="0.05" max="1" step="0.05" value={roughnessVal} onChange={(e) => setRoughnessVal(Number(e.target.value))} style={{ width: '100%' }} />
-                      </label>
-                      <label title="0 = non-metal (wood/stone/cloth), 1 = bare metal reflections">
-                        Metal ({metallicVal.toFixed(1)})
-                        <input type="range" min="0" max="1" step="0.1" value={metallicVal} onChange={(e) => setMetallicVal(Number(e.target.value))} style={{ width: '100%' }} />
-                      </label>
-                    </div>
-
-                    {/* P3 Colour Editor (not GAN) */}
-                    <div style={{ borderTop: '1px solid #1e293b', paddingTop: 7, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: 11, fontWeight: 700, color: '#fbbf24' }}>Colour edit (not GAN)</span>
-                        <button
-                          type="button"
-                          className="chip"
-                          style={{ padding: '2px 7px', fontSize: 10 }}
-                          onClick={() => {
-                            const reset = { ...DEFAULT_COLOR_EDIT };
-                            setColorEdit(reset);
-                            handleTexturePart(activePartData?.seed, reset);
-                          }}
-                        >
-                          Reset Colour
-                        </button>
-                      </div>
-                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                        {Object.entries(colorPresets).map(([name, cfg]) => (
-                          <button
-                            key={name}
-                            type="button"
-                            className="chip"
-                            style={{ padding: '2px 7px', fontSize: 10 }}
-                            disabled={partLoading || !!lockedParts[selectedPart]}
-                            onClick={() => {
-                              const next = { ...DEFAULT_COLOR_EDIT, ...cfg };
-                              setColorEdit(next);
-                              handleTexturePart(activePartData?.seed, next);
-                            }}
-                          >
-                            {name}
-                          </button>
-                        ))}
-                      </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: 10, color: '#94a3b8' }}>
-                        <label>
-                          Hue ({colorEdit.hue_shift}°)
-                          <input type="range" min="-180" max="180" step="5" value={colorEdit.hue_shift} onChange={(e) => setColorEdit((c) => ({ ...c, hue_shift: Number(e.target.value) }))} style={{ width: '100%' }} />
-                        </label>
-                        <label>
-                          Sat ({colorEdit.saturation.toFixed(2)})
-                          <input type="range" min="0" max="2.5" step="0.05" value={colorEdit.saturation} onChange={(e) => setColorEdit((c) => ({ ...c, saturation: Number(e.target.value) }))} style={{ width: '100%' }} />
-                        </label>
-                        <label>
-                          Bright ({colorEdit.brightness.toFixed(2)})
-                          <input type="range" min="0.2" max="2.0" step="0.05" value={colorEdit.brightness} onChange={(e) => setColorEdit((c) => ({ ...c, brightness: Number(e.target.value) }))} style={{ width: '100%' }} />
-                        </label>
-                        <label>
-                          Contrast ({colorEdit.contrast.toFixed(2)})
-                          <input type="range" min="0.2" max="2.5" step="0.05" value={colorEdit.contrast} onChange={(e) => setColorEdit((c) => ({ ...c, contrast: Number(e.target.value) }))} style={{ width: '100%' }} />
-                        </label>
-                      </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 10, color: '#94a3b8' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-                          <span style={{ flexShrink: 0 }}>Tint:</span>
-                          <input type="color" value={colorEdit.tint_hex} onChange={(e) => setColorEdit((c) => ({ ...c, tint_hex: e.target.value }))} style={{ width: 22, height: 20, padding: 0, border: 'none', flexShrink: 0 }} />
-                          <input type="range" min="0" max="1" step="0.05" value={colorEdit.tint_strength} onChange={(e) => setColorEdit((c) => ({ ...c, tint_strength: Number(e.target.value) }))} style={{ flex: 1, minWidth: 0, width: '100%' }} />
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-                          <span style={{ flexShrink: 0 }}>Colorize:</span>
-                          <input type="color" value={colorEdit.colorize_stops?.[0] || '#1f2937'} onChange={(e) => setColorEdit((c) => ({ ...c, colorize_stops: [e.target.value, c.colorize_stops?.[1] || '#ec4899', c.colorize_stops?.[2] || '#fbcfe8'] }))} style={{ width: 18, height: 20, padding: 0, border: 'none', flexShrink: 0 }} />
-                          <input type="color" value={colorEdit.colorize_stops?.[1] || '#ec4899'} onChange={(e) => setColorEdit((c) => ({ ...c, colorize_stops: [c.colorize_stops?.[0] || '#1f2937', e.target.value, c.colorize_stops?.[2] || '#fbcfe8'] }))} style={{ width: 18, height: 20, padding: 0, border: 'none', flexShrink: 0 }} />
-                          <input type="range" min="0" max="1" step="0.05" value={colorEdit.colorize_strength} onChange={(e) => setColorEdit((c) => ({ ...c, colorize_strength: Number(e.target.value) }))} style={{ flex: 1, minWidth: 0, width: '100%' }} />
-                        </div>
-                      </div>
-                    </div>
-
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#94a3b8', cursor: 'pointer' }}>
-                      <input type="checkbox" checked={antiRepeatBlend} onChange={(e) => setAntiRepeatBlend(e.target.checked)} />
-                      Anti-repeat blend (render effect)
-                    </label>
 
                     <button
                       type="button"
@@ -792,29 +703,146 @@ export default function Studio3D() {
                       disabled={partLoading || !!lockedParts[selectedPart]}
                       onClick={() => handleTexturePart(activePartData?.seed)}
                     >
-                      {partLoading ? 'Applying...' : `✨ Apply & Generate for ${selectedPart}`}
+                      {partLoading ? 'Applying...' : `✨ Apply Material to ${selectedPart}`}
                     </button>
 
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       <button type="button" className="chip" disabled={partLoading} onClick={handleApplyToAll}>
-                        🎨 Apply to All
+                        🎨 Apply to All Parts
                       </button>
                       <button type="button" className="chip" disabled={undoStack.length === 0} onClick={handleUndo}>
                         ↩ Undo
                       </button>
                     </div>
 
-                    {activePartData && (
-                      <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 2 }}>
-                        <img src={activePartData.albedo_b64} alt="Albedo" style={{ width: 52, height: 52, borderRadius: 4, border: '1px solid #334155' }} />
-                        <img src={activePartData.normal_b64} alt="Normal" style={{ width: 52, height: 52, borderRadius: 4, border: '1px solid #334155' }} />
-                        <div style={{ fontSize: 11, color: '#94a3b8' }}>
-                          <div>Metal: {activePartData.metallic} | Rough: {activePartData.roughness} | Bump: {activePartData.bump_scale}</div>
-                          <div>Faces: {activePartData.face_count} | Seed: {activePartData.seed_used ?? activePartData.seed}</div>
-                          <div>Score: {activePartData.candidate_score ?? '—'} {activePartData.gate_fallback ? '(fallback)' : '(gated)'}</div>
+                    {/* Collapsible Advanced Editor (Hue, Contrast, Surface PBR) */}
+                    <div style={{ borderTop: '1px solid #1e293b', paddingTop: 6 }}>
+                      <button
+                        type="button"
+                        className="chip"
+                        onClick={() => setShowAdvanced((v) => !v)}
+                        style={{ width: '100%', justifyContent: 'space-between', display: 'flex', fontWeight: 600 }}
+                      >
+                        <span>⚙️ Advanced Editor (Hue, Contrast, PBR)</span>
+                        <span>{showAdvanced ? '▲ Hide' : '▼ Open'}</span>
+                      </button>
+
+                      {showAdvanced && (
+                        <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8, padding: '0.6rem', borderRadius: 6, background: 'rgba(15, 23, 42, 0.65)', border: '1px solid #1e293b' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                            <label style={{ fontSize: 10, color: '#94a3b8', display: 'flex', alignItems: 'center', gap: 6 }}>
+                              Seed:
+                              <input
+                                type="number"
+                                value={seed}
+                                onChange={(e) => setSeed(e.target.value)}
+                                style={{ width: 72, padding: '0.25rem 0.4rem', borderRadius: 4, background: '#0f172a', color: '#f8fafc', border: '1px solid #334155', fontSize: 11 }}
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              className="chip"
+                              style={{ padding: '2px 7px', fontSize: 10 }}
+                              onClick={() => {
+                                const reset = { ...DEFAULT_COLOR_EDIT };
+                                setColorEdit(reset);
+                                handleTexturePart(activePartData?.seed, reset);
+                              }}
+                            >
+                              Reset Colour
+                            </button>
+                          </div>
+
+                          {/* Surface PBR Sliders */}
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, fontSize: 10, color: '#94a3b8' }}>
+                            <label title="Surface relief height: 0 = flat, 0.3 = subtle grain, 1.0 = deep bump">
+                              Bump ({bumpScale.toFixed(2)})
+                              <input type="range" min="0" max="1" step="0.05" value={bumpScale} onChange={(e) => setBumpScale(Number(e.target.value))} style={{ width: '100%' }} />
+                            </label>
+                            <label title="Matte vs shiny: 0.05 = mirror glossy, 0.45 = brushed metal, 0.85 = matte stone/wood">
+                              Rough ({roughnessVal.toFixed(2)})
+                              <input type="range" min="0.05" max="1" step="0.05" value={roughnessVal} onChange={(e) => setRoughnessVal(Number(e.target.value))} style={{ width: '100%' }} />
+                            </label>
+                            <label title="0 = non-metal (wood/stone/cloth), 1 = bare metal reflections">
+                              Metal ({metallicVal.toFixed(1)})
+                              <input type="range" min="0" max="1" step="0.1" value={metallicVal} onChange={(e) => setMetallicVal(Number(e.target.value))} style={{ width: '100%' }} />
+                            </label>
+                          </div>
+
+                          {/* Colour Presets */}
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                            {Object.entries(colorPresets).map(([name, cfg]) => (
+                              <button
+                                key={name}
+                                type="button"
+                                className="chip"
+                                style={{ padding: '2px 6px', fontSize: 10 }}
+                                disabled={partLoading || !!lockedParts[selectedPart]}
+                                onClick={() => {
+                                  const next = { ...DEFAULT_COLOR_EDIT, ...cfg };
+                                  setColorEdit(next);
+                                  handleTexturePart(activePartData?.seed, next);
+                                }}
+                              >
+                                {name}
+                              </button>
+                            ))}
+                          </div>
+
+                          {/* Hue / Sat / Bright / Contrast */}
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: 10, color: '#94a3b8' }}>
+                            <label>
+                              Hue ({colorEdit.hue_shift}°)
+                              <input type="range" min="-180" max="180" step="5" value={colorEdit.hue_shift} onChange={(e) => setColorEdit((c) => ({ ...c, hue_shift: Number(e.target.value) }))} style={{ width: '100%' }} />
+                            </label>
+                            <label>
+                              Sat ({colorEdit.saturation.toFixed(2)})
+                              <input type="range" min="0" max="2.5" step="0.05" value={colorEdit.saturation} onChange={(e) => setColorEdit((c) => ({ ...c, saturation: Number(e.target.value) }))} style={{ width: '100%' }} />
+                            </label>
+                            <label>
+                              Bright ({colorEdit.brightness.toFixed(2)})
+                              <input type="range" min="0.2" max="2.0" step="0.05" value={colorEdit.brightness} onChange={(e) => setColorEdit((c) => ({ ...c, brightness: Number(e.target.value) }))} style={{ width: '100%' }} />
+                            </label>
+                            <label>
+                              Contrast ({colorEdit.contrast.toFixed(2)})
+                              <input type="range" min="0.2" max="2.5" step="0.05" value={colorEdit.contrast} onChange={(e) => setColorEdit((c) => ({ ...c, contrast: Number(e.target.value) }))} style={{ width: '100%' }} />
+                            </label>
+                          </div>
+
+                          {/* Tint / Colorize */}
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 10, color: '#94a3b8' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+                              <span style={{ flexShrink: 0 }}>Tint:</span>
+                              <input type="color" value={colorEdit.tint_hex} onChange={(e) => setColorEdit((c) => ({ ...c, tint_hex: e.target.value }))} style={{ width: 22, height: 20, padding: 0, border: 'none', flexShrink: 0 }} />
+                              <input type="range" min="0" max="1" step="0.05" value={colorEdit.tint_strength} onChange={(e) => setColorEdit((c) => ({ ...c, tint_strength: Number(e.target.value) }))} style={{ flex: 1, minWidth: 0, width: '100%' }} />
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+                              <span style={{ flexShrink: 0 }}>Colorize:</span>
+                              <input type="color" value={colorEdit.colorize_stops?.[0] || '#1f2937'} onChange={(e) => setColorEdit((c) => ({ ...c, colorize_stops: [e.target.value, c.colorize_stops?.[1] || '#ec4899', c.colorize_stops?.[2] || '#fbcfe8'] }))} style={{ width: 18, height: 20, padding: 0, border: 'none', flexShrink: 0 }} />
+                              <input type="color" value={colorEdit.colorize_stops?.[1] || '#ec4899'} onChange={(e) => setColorEdit((c) => ({ ...c, colorize_stops: [c.colorize_stops?.[0] || '#1f2937', e.target.value, c.colorize_stops?.[2] || '#fbcfe8'] }))} style={{ width: 18, height: 20, padding: 0, border: 'none', flexShrink: 0 }} />
+                              <input type="range" min="0" max="1" step="0.05" value={colorEdit.colorize_strength} onChange={(e) => setColorEdit((c) => ({ ...c, colorize_strength: Number(e.target.value) }))} style={{ flex: 1, minWidth: 0, width: '100%' }} />
+                            </div>
+                          </div>
+
+                          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#94a3b8', cursor: 'pointer' }}>
+                            <input type="checkbox" checked={antiRepeatBlend} onChange={(e) => setAntiRepeatBlend(e.target.checked)} />
+                            Anti-repeat blend (render effect)
+                          </label>
+
+                          {activePartData && (
+                            <div style={{ display: 'flex', gap: 8, alignItems: 'center', paddingTop: 4, borderTop: '1px solid #1e293b' }}>
+                              <img src={activePartData.albedo_b64} alt="Albedo" style={{ width: 44, height: 44, borderRadius: 4, border: '1px solid #334155' }} />
+                              <img src={activePartData.normal_b64} alt="Normal" style={{ width: 44, height: 44, borderRadius: 4, border: '1px solid #334155' }} />
+                              <div style={{ fontSize: 10, color: '#94a3b8' }}>
+                                <div>Metal: {activePartData.metallic} | Rough: {activePartData.roughness} | Bump: {activePartData.bump_scale}</div>
+                                <div>Faces: {activePartData.face_count} | Seed: {activePartData.seed_used ?? activePartData.seed}</div>
+                                <div>Score: {activePartData.candidate_score ?? '—'} {activePartData.gate_fallback ? '(fallback)' : '(gated)'}</div>
+                              </div>
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
 
                     <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
                       <a className="chip" href={`${BACKEND_URL}${propAsset.glb_url}`} download style={{ textDecoration: 'none' }}>
@@ -876,18 +904,20 @@ export default function Studio3D() {
               Interactive 3D Viewport (Click Part to Select, Drag to Orbit)
             </span>
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-              <select
-                aria-label="Debug View"
-                value={debugView}
-                onChange={(e) => setDebugView(e.target.value)}
-                style={{ padding: '0.35rem 0.55rem', borderRadius: 6, background: '#0f172a', color: '#f8fafc', border: '1px solid #334155', fontSize: 12 }}
-              >
-                <option value="lit">Debug: Lit</option>
-                <option value="albedo">Debug: Albedo only (unlit)</option>
-                <option value="normal">Debug: Normal only</option>
-                <option value="mr">Debug: Roughness-Metallic</option>
-                <option value="wireframe">Debug: Wireframe</option>
-              </select>
+              {showAdvanced && (
+                <select
+                  aria-label="Debug View"
+                  value={debugView}
+                  onChange={(e) => setDebugView(e.target.value)}
+                  style={{ padding: '0.35rem 0.55rem', borderRadius: 6, background: '#0f172a', color: '#f8fafc', border: '1px solid #334155', fontSize: 12 }}
+                >
+                  <option value="lit">View: Lit (PBR)</option>
+                  <option value="albedo">View: Texture Only</option>
+                  <option value="normal">View: Normal Map</option>
+                  <option value="mr">View: Roughness-Metal</option>
+                  <option value="wireframe">View: Wireframe</option>
+                </select>
+              )}
               <button type="button" className="chip" onClick={() => setCameraPreset('front')}>Front</button>
               <button type="button" className="chip" onClick={() => setCameraPreset('side')}>Side</button>
               <button type="button" className="chip" onClick={() => setCameraPreset('top')}>Top</button>

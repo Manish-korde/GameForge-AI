@@ -2,11 +2,7 @@ import { useState, useEffect } from "react";
 import { fetchDCGANClasses, generateDCGANCharacters, fetchSafeSeed, fetchRealSprites } from "../services/api";
 
 export default function DCGANStudio() {
-  const [classes, setClasses] = useState([
-    "🎲 Random Latent (Fresh Synthesis)",
-    ...Array.from({ length: 16 }, (_, i) => `Latent Preset #${i + 1}`)
-  ]);
-  const [selectedRole, setSelectedRole] = useState("🎲 Random Latent (Fresh Synthesis)");
+  const DEFAULT_ROLE = "🎲 Random Latent (Fresh Synthesis)";
   const [generatorMode, setGeneratorMode] = useState("unconditional"); // "unconditional" (default) or "conditional_v3"
   const [selectedClassId, setSelectedClassId] = useState(0); // 0: Knight, 1: Orc, 2: Ranger, 3: Mage
   const [filterStats, setFilterStats] = useState(null);
@@ -41,9 +37,6 @@ export default function DCGANStudio() {
 
     // 2. Fetch classes and handle auto-generation
     fetchDCGANClasses().then((data) => {
-      if (data?.classes && data.classes.length > 0) {
-        setClasses(data.classes);
-      }
       setDcganStatus(data?.dcgan_status || "Online");
       
       const params = new URLSearchParams(window.location.search);
@@ -89,7 +82,7 @@ export default function DCGANStudio() {
     setError(null);
     try {
       const res = await generateDCGANCharacters({
-        role: selectedRole,
+        role: DEFAULT_ROLE,
         count: count,
         seed: seed ? parseInt(seed) : 1337,
         qualityFilter: qualityFilter,
@@ -109,14 +102,6 @@ export default function DCGANStudio() {
     } finally {
       setLoading(false);
     }
-  }
-
-  function handleDownload(b64, idx) {
-    const a = document.createElement("a");
-    a.href = b64;
-    const cleanRole = selectedRole.replace(/[^a-zA-Z0-9_-]/g, "_").toLowerCase();
-    a.download = `dcgan_${cleanRole}_${idx + 1}.png`;
-    a.click();
   }
 
   return (
@@ -364,33 +349,6 @@ export default function DCGANStudio() {
         )}
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1.25rem", alignItems: "flex-end" }}>
-          
-          {/* Latent Preset (only in unconditional mode) */}
-          {generatorMode === "unconditional" && (
-            <div>
-              <label style={{ display: "block", fontSize: 13, marginBottom: 6, color: "#cbd5e1", fontWeight: 500 }}>
-                Latent Synthesis Preset
-              </label>
-              <select
-                value={selectedRole}
-                onChange={(e) => setSelectedRole(e.target.value)}
-                style={{
-                  width: "100%",
-                  padding: "0.6rem 0.85rem",
-                  borderRadius: 8,
-                  border: "1px solid #475569",
-                  background: "#0f172a",
-                  color: "#f8fafc",
-                  fontSize: 14
-                }}
-              >
-                {classes.map((cls) => (
-                  <option key={cls} value={cls}>{cls}</option>
-                ))}
-              </select>
-            </div>
-          )}
-
           {/* Sprite Count */}
           <div>
             <label style={{ display: "block", fontSize: 13, marginBottom: 6, color: "#cbd5e1", fontWeight: 500 }}>
@@ -715,7 +673,7 @@ export default function DCGANStudio() {
               padding: "1.5rem"
             }}>
               <h3 style={{ margin: "0 0 1rem 0", fontSize: 16, color: "#f8fafc" }}>
-                Sprite Inspector & Export
+                Sprite Inspector
               </h3>
 
               {/* Engine Canvas View */}
@@ -740,35 +698,11 @@ export default function DCGANStudio() {
                 />
               </div>
 
-              <div style={{ fontSize: 12, color: "#94a3b8", marginBottom: "1rem", lineHeight: 1.6 }}>
+              <div style={{ fontSize: 12, color: "#94a3b8", lineHeight: 1.6 }}>
                 <div><strong>Resolution:</strong> 64x64 RGBA (8x Nearest-Neighbor)</div>
                 <div><strong>Format:</strong> Clean Transparent PNG</div>
                 <div><strong>Engine:</strong> {modelInfo}</div>
-                <div><strong>Synthesis Mode:</strong> {generatorMode === "conditional_v3" ? CONDITIONAL_CLASSES[selectedClassId].name : selectedRole}</div>
-                <div><strong>Filter:</strong> {qualityFilter ? "Quality Filter v3 (Active)" : "Raw Model (Unfiltered)"}</div>
-                <div><strong>License:</strong> Standard PNG with alpha. Research use only (CC-BY-NC-SA).</div>
               </div>
-
-              <button
-                onClick={() => handleDownload(selectedSprite, 0)}
-                style={{
-                  width: "100%",
-                  padding: "0.6rem 1rem",
-                  borderRadius: 6,
-                  border: "none",
-                  background: "#10b981",
-                  color: "#ffffff",
-                  cursor: "pointer",
-                  fontSize: 13,
-                  fontWeight: 600,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 6
-                }}
-              >
-                <span>📥</span> Download Clean Sprite (PNG)
-              </button>
             </div>
           )}
 
