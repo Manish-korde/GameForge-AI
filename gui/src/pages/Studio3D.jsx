@@ -149,7 +149,6 @@ export default function Studio3D() {
     debugViewRef.current = debugView;
     selectedPartRef.current = selectedPart;
     applyDebugViewAndHighlight(activeGroupRef.current, selectedPart, debugView);
-    frameGroupsRef.current.forEach((grp) => applyDebugViewAndHighlight(grp, '', debugView));
   }, [debugView, selectedPart]);
 
   useEffect(() => {
