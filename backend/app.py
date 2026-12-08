@@ -351,9 +351,17 @@ def ensure_gallery_loaded():
     if GALLERY_INDEX is None or len(GALLERY_MANIFEST) == 0:
         load_hierarchical_gallery()
 
+def _preload_transformer_background():
+    """Warm Flan-T5 in a daemon thread after server port opens so first /generate_concept avoids cold 524."""
+    try:
+        transformer_service.load_model()
+    except Exception as e:
+        print(f"[Startup] Background Transformer preload skipped: {e}", flush=True)
+
 @app.on_event("startup")
 def startup_event():
-    print("Backend API server started instantly in low-RAM lazy-load mode (models load on demand).")
+    print("Backend API server started instantly in low-RAM lazy-load mode (preloading Transformer on daemon thread).", flush=True)
+    threading.Thread(target=_preload_transformer_background, daemon=True).start()
 
 @app.get("/status")
 @app.get("/api/status")
@@ -766,13 +774,17 @@ class ConceptRequest(BaseModel):
 
 @app.post("/generate_concept")
 def generate_concept(req: ConceptRequest):
+    print(f"[/generate_concept] Request received: {req.prompt[:80]!r}", flush=True)
     try:
         _evict_other_models("transformer")
         spec = transformer_service.generate_concept_spec(req.prompt)
+        print(f"[/generate_concept] Completed status={spec.get('status')}", flush=True)
         return spec
     except ValueError as ve:
+        print(f"[/generate_concept] Validation error: {ve}", flush=True)
         raise HTTPException(status_code=400, detail=str(ve))
     except Exception as e:
+        print(f"[/generate_concept] Processing error: {e}", flush=True)
         raise HTTPException(status_code=500, detail=f"Transformer processing error: {e}")
 
 

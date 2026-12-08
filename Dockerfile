@@ -3,11 +3,18 @@
 # =========================================================
 FROM python:3.10-slim AS runtime
 
-# Set container environment variables
+# Set container environment variables (cap OpenMP/MKL threads to avoid CFS throttling on 0.5-1 vCPU containers)
 ENV PYTHONUNBUFFERED=1 \
     PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION=python \
     CUDA_VISIBLE_DEVICES=-1 \
     TF_ENABLE_ONEDNN_OPTS=0 \
+    OMP_NUM_THREADS=2 \
+    MKL_NUM_THREADS=2 \
+    OPENBLAS_NUM_THREADS=2 \
+    TORCH_NUM_THREADS=2 \
+    TOKENIZERS_PARALLELISM=false \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
     PYTHONPATH=/app/backend \
     PORT=8000
 

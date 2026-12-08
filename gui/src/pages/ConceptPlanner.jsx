@@ -19,6 +19,7 @@ const ConceptPlanner = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [conceptSpec, setConceptSpec] = useState(null);
   const [error, setError] = useState(null);
+  const [errorStatus, setErrorStatus] = useState(null);
   const [showRawOutput, setShowRawOutput] = useState(false);
   const navigate = useNavigate();
 
@@ -106,6 +107,7 @@ const ConceptPlanner = () => {
     
     setIsLoading(true);
     setError(null);
+    setErrorStatus(null);
     setShowRawOutput(false);
     try {
       const res = await generateConcept(textToUse.trim());
@@ -116,6 +118,7 @@ const ConceptPlanner = () => {
       }
     } catch (err) {
       console.error(err);
+      setErrorStatus(err?.status || null);
       setError(err.message || "Failed to generate concept specification.");
     } finally {
       setIsLoading(false);
@@ -201,19 +204,25 @@ const ConceptPlanner = () => {
       {isLoading && (
         <div className="card loading-card">
           <div className="spinner"></div>
-          <p>Running Seq2Seq Beam Search Inference on fine-tuned Flan-T5 checkpoint...</p>
+          <p>Running Seq2Seq Inference on fine-tuned Flan-T5 checkpoint...</p>
         </div>
       )}
 
       {/* Error Message / Safety Audit Violation */}
-      {error && (
-        <div className="card error-card" style={{ borderColor: '#ef4444', backgroundColor: '#ef444415' }}>
-          <h4 style={{ color: '#ef4444', marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            ⚠️ Error / Safety Boundary Alert
-          </h4>
-          <p className="error-text" style={{ color: '#f87171' }}>{error}</p>
-        </div>
-      )}
+      {error && (() => {
+        const isSafetyBlock = errorStatus === 400;
+        const borderCol = isSafetyBlock ? '#ef4444' : '#f59e0b';
+        const bgCol = isSafetyBlock ? '#ef444415' : '#f59e0b15';
+        const textCol = isSafetyBlock ? '#f87171' : '#fbbf24';
+        return (
+          <div className="card error-card" style={{ borderColor: borderCol, backgroundColor: bgCol }}>
+            <h4 style={{ color: borderCol, marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              {isSafetyBlock ? '🛡️ Safety Boundary Alert' : '⏳ Server / Connection Notice'}
+            </h4>
+            <p className="error-text" style={{ color: textCol }}>{error}</p>
+          </div>
+        );
+      })()}
 
       {/* Parse Error Display if Model output invalid JSON */}
       {conceptSpec && conceptSpec.status === "parse_error" && !isLoading && (

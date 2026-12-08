@@ -1,5 +1,6 @@
 import os
 import re
+import sys
 import json
 import time
 import logging
@@ -8,6 +9,10 @@ from typing import Dict, Any, Tuple, Optional, List
 
 logger = logging.getLogger("transformer_service")
 logger.setLevel(logging.INFO)
+if not logger.handlers:
+    _handler = logging.StreamHandler(sys.stdout)
+    _handler.setFormatter(logging.Formatter("%(asctime)s [%(name)s] %(levelname)s: %(message)s"))
+    logger.addHandler(_handler)
 
 TASK_PREFIX = "game concept: "
 MAX_NEW_TOKENS = 512
@@ -1020,31 +1025,35 @@ class TransformerService:
         self._lock = threading.Lock()
 
     def load_model(self):
-        """Loads the fine-tuned Flan-T5 checkpoint (models/4_Transformer_2k_v1) and warms up."""
+        """Loads the fine-tuned Flan-T5 checkpoint (models/4_Transformer_2k_v1) with low peak RAM."""
         if self.is_loaded and self.model is not None:
             return
         with self._lock:
             if self.is_loaded and self.model is not None:
                 return
-            logger.info(f"Loading Fine-Tuned Flan-T5 Transformer from {self.model_path}...")
+            t_load = time.perf_counter()
+            print(f"[Transformer] Loading Fine-Tuned Flan-T5 from {self.model_path}...", flush=True)
             try:
+                os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+                os.environ.setdefault("HF_HUB_OFFLINE", "1")
+                os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
                 import torch
-                import transformers
+                try:
+                    torch.set_num_threads(int(os.environ.get("TORCH_NUM_THREADS", "2")))
+                except Exception:
+                    pass
                 from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
-                from transformers.utils import import_utils as _tf_import_utils
-                logger.info(f"Runtime Check — torch: {torch.__version__}, transformers: {transformers.__version__}, is_torch_available: {_tf_import_utils.is_torch_available()}")
-                self.tokenizer = AutoTokenizer.from_pretrained(self.model_path)
-                self.model = AutoModelForSeq2SeqLM.from_pretrained(self.model_path)
+                self.tokenizer = AutoTokenizer.from_pretrained(self.model_path, local_files_only=True)
+                self.model = AutoModelForSeq2SeqLM.from_pretrained(
+                    self.model_path,
+                    low_cpu_mem_usage=True,
+                    local_files_only=True,
+                )
                 self.model.eval()
-
-                # Model warm-up to eliminate cold-start latency on first user prompt
-                dummy_input = self.tokenizer(f"{TASK_PREFIX}warm up", return_tensors="pt")
-                _ = self.model.generate(**dummy_input, max_new_tokens=16)
-
                 self.is_loaded = True
-                logger.info("Fine-Tuned Flan-T5 model loaded and warmed up successfully.")
+                print(f"[Transformer] Flan-T5 loaded cleanly in {time.perf_counter() - t_load:.2f}s.", flush=True)
             except Exception as e:
-                logger.error(f"Failed to load fine-tuned Transformer model from {self.model_path}: {e}")
+                print(f"[Transformer] ERROR loading model from {self.model_path}: {e}", flush=True)
                 self.is_loaded = False
                 raise RuntimeError(f"Transformer model unavailable: {e}")
 
@@ -1153,6 +1162,7 @@ class TransformerService:
 
         # 1. Real Neural Model Generation with Telemetry
         start_time = time.perf_counter()
+        print(f"[Transformer] Generating concept for prompt ({len(clean_prompt)} chars)...", flush=True)
         import torch
         with torch.no_grad():
             inputs = self.tokenizer(
@@ -1161,15 +1171,16 @@ class TransformerService:
                 truncation=True,
                 max_length=256
             )
-            # Use greedy decoding first: ~4x faster on CPU and avoids cyclic beam search loops
+            # Greedy decoding capped at 220 tokens prevents container 524 timeouts while keeping full schema
             output_ids = self.model.generate(
                 **inputs,
                 num_beams=1,
                 do_sample=False,
-                max_new_tokens=384
+                max_new_tokens=220
             )
 
         latency_ms = round((time.perf_counter() - start_time) * 1000, 1)
+        print(f"[Transformer] Generated {len(output_ids[0])} tokens in {latency_ms} ms.", flush=True)
         raw_output = self.tokenizer.decode(output_ids[0], skip_special_tokens=True).strip()
         cleaned_text = strip_code_fences(raw_output)
 
@@ -1179,25 +1190,8 @@ class TransformerService:
         try:
             parsed_spec = json.loads(cleaned_text)
         except Exception as e:
-            logger.warning(f"Initial T5 JSON parse error: {e}. Attempting Boundary Repair Auditor...")
+            print(f"[Transformer] Applying Boundary Repair Auditor ({e})", flush=True)
             parsed_spec = repair_json_syntax(cleaned_text)
-            if not parsed_spec:
-                # Fallback: attempt beam search with early stopping
-                try:
-                    with torch.no_grad():
-                        beam_ids = self.model.generate(
-                            **inputs,
-                            num_beams=4,
-                            early_stopping=True,
-                            max_new_tokens=256
-                        )
-                    beam_raw = self.tokenizer.decode(beam_ids[0], skip_special_tokens=True).strip()
-                    parsed_spec = repair_json_syntax(beam_raw)
-                    if parsed_spec:
-                        raw_output = beam_raw
-                except Exception as be:
-                    logger.warning(f"Beam fallback also failed: {be}")
-
             if not parsed_spec:
                 parse_error = str(e)
 

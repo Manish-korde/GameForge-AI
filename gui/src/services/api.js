@@ -95,10 +95,22 @@ export const generateConcept = async (prompt) => {
     },
     body: JSON.stringify({ prompt }),
   });
-  
+
   if (!res.ok) {
     const errData = await res.json().catch(() => ({}));
-    throw new Error(errData.detail || "Concept generation failed");
+    let msg = errData.detail;
+    if (!msg) {
+      if (res.status === 524 || res.status === 504) {
+        msg = `Request timed out (HTTP ${res.status}) while warming up Flan-T5. Please click Generate again in a few seconds.`;
+      } else if (res.status === 502 || res.status === 503) {
+        msg = `Backend server is restarting or busy (HTTP ${res.status}). Please retry in a few seconds.`;
+      } else {
+        msg = `Concept generation failed (HTTP ${res.status})`;
+      }
+    }
+    const err = new Error(msg);
+    err.status = res.status;
+    throw err;
   }
   const data = await res.json();
   return {
